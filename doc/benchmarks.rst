@@ -2,64 +2,70 @@
 Performance and limitations
 ===========================
 
-How fast is rectangle-packer?
-=============================
-
-With **200 rectangles**, the mixed-area and uniform-side samples both filled
-about **96%** of their bounding boxes. Median packing time was **36 ms** for
-the mixed-area inputs and **3.50 s** for the uniformly sampled sides. These
-are warm calls to rectangle-packer 2.1.1 on an AMD Ryzen 7 9700X.
-
-.. figure:: _static/img/packing_examples_2_1_1.svg
-   :alt: Two 200-rectangle packings. The mixed-area example fills a nearly square box in 18.6 ms at 96.0% density. The uniform-side example fills a wide box in 3.29 s at 96.8% density.
-
-   Each diagram shows one measured input (instance 7) at its own scale.
-   White gaps are unused space. The times beneath the diagrams are medians
-   for those individual inputs.
+For 99 workloads with fewer than 100 rectangles, one warm call per
+workload totaled **621.18 ms** at baseline revision ``efd967c`` and
+**74.22 ms** at revision ``6d3df8b57b65`` on an AMD Ryzen 7 9700X.
+Execution time fell by **88.1%** (8.37× speedup).
+On the 50 held-out workloads, the speedup was **8.53×**.
+Of the 99 small workloads, 92 met the 20% target individually. The two
+slower cases took an extra 42–46 ns to reject an impossible width.
+All 95 successful small workloads retained their baseline enclosing area.
+The :download:`focused per-case measurements <_static/benchmark-data/6d3df8b57b65/small-inputs.csv>`
+include the held-out cases, shape constraints and larger-input checks.
 
 Representative results
 ======================
 
-Each row summarizes eight distinct inputs. We took the median of seven timed
-blocks for each input, then the median across the eight inputs. Density is
-the fraction of the returned bounding box covered by rectangles.
+The standard campaign used the same frozen inputs on both revisions.
+Each input contributes its median warm-call time over 7 timed
+blocks. Each row gives the median latency for successful inputs in that
+group, the median paired speedup (baseline time divided by measured-revision
+time on each input), and median density at the measured revision.
 
-Uniform sides sample widths and heights evenly from 1 to 1,000. Log-uniform
-sides favor smaller dimensions over that same range. The area/aspect mixture
-samples rectangle areas and aspect ratios.
-
-.. list-table::
-   :header-rows: 1
+.. csv-table::
+   :header: "Rectangles","Family","Input pairs","Baseline","6d3df8b57b65","Speedup","Density"
    :class: benchmark-table
 
-   * - Input family
-     - Rectangles
-     - Median latency
-     - Median density
-   * - Area/aspect mixture
-     - 40
-     - 20.5 µs
-     - 82.6%
-   * - Log-uniform sides
-     - 40
-     - 132 µs
-     - 70.0%
-   * - Uniform sides
-     - 40
-     - 12.7 ms
-     - 93.5%
-   * - Area/aspect mixture
-     - 200
-     - 36.1 ms
-     - 96.1%
-   * - Log-uniform sides
-     - 200
-     - 272 ms
-     - 97.9%
-   * - Uniform sides
-     - 200
-     - 3.5 s
-     - 96.2%
+   40,Area/aspect mixture,8,20.1 µs,7.76 µs,2.29×,82.55%
+   40,Log-uniform sides,8,133 µs,25.3 µs,4.65×,69.99%
+   40,Uniform sides,8,12.8 ms,1.38 ms,9.86×,93.73%
+   80,Area/aspect mixture,8,456 µs,60.3 µs,7.76×,93.25%
+   80,Log-uniform sides,8,3.99 ms,671 µs,6.40×,92.99%
+   80,Uniform sides,8,128 ms,16.8 ms,7.45×,95.14%
+   200,Area/aspect mixture,8,36.6 ms,5.26 ms,6.75×,96.09%
+   200,Log-uniform sides,8,275 ms,38 ms,7.42×,97.86%
+   200,Uniform sides,8,3.52 s,181 ms,19.70×,96.20%
+
+Uniform and log-uniform families sample each side from 1 to 1,000.
+The area/aspect mixture samples areas and aspect ratios. Density is the
+fraction of the enclosing box covered by the rectangles.
+
+.. figure:: _static/benchmark-data/6d3df8b57b65/candidate/benchmark_random_overview.svg
+   :alt: Median packing time and density across rectangle counts for three input families.
+   :align: center
+
+   Measurements for revision ``6d3df8b57b65``. The bands show the spread
+   from the 10th to the 90th percentile across the measured inputs.
+
+Quality and variation
+=====================
+
+Both revisions produced 322 valid packings and rejected the same two
+infeasible inputs. Eight successful packings used a smaller enclosing
+area and the other 314 retained their area. The median speedup across
+all 324 inputs was 5.79×. One call was slower. Rejecting an impossible
+bound on ten rectangles took 589 ns, up from 547 ns (7.6%).
+
+The random count sweep covers eight inputs per family and rectangle
+count. It measures warm-call latency on one CPU. Shape distribution
+matters even at a fixed count. For 80 rectangles the optimized build
+took a median of 60.3 µs for the area/aspect mixture and 16.8 ms for
+uniform sides.
+
+The other measured-revision figures cover the
+:download:`dimension-scale sweep <_static/benchmark-data/6d3df8b57b65/candidate/benchmark_scale_sweep.svg>`,
+:download:`structured inputs <_static/benchmark-data/6d3df8b57b65/candidate/benchmark_structured_inputs.svg>`
+and :download:`thin-rectangle stress case <_static/benchmark-data/6d3df8b57b65/candidate/benchmark_thin_pathology.svg>`.
 
 Try your own rectangle sizes
 ============================
@@ -86,47 +92,31 @@ you intend to deploy::
    print("Median call:", statistics.median(times), "seconds")
    print("Occupied area:", format(density, ".1%"))
 
-Use representative application inputs and any width or height limits your
-application requires in both packing calls. This quick check reports repeated
-call timing for one input; it is not a distribution across different inputs.
-For very fast calls or controlled comparisons, use the calibrated benchmark
-runner described in :doc:`benchmark-methodology`.
+Supply your application's width and height limits in both calls. For very
+fast calls, use the calibrated runner in :doc:`benchmark-methodology`.
 
-How performance varies
-======================
+Data and earlier measurements
+=============================
 
-.. figure:: _static/benchmark-data/2.1.1/benchmark_random_overview.svg
-   :alt: Runtime and packing density versus rectangle count for three input families.
+The standard campaign publishes the :download:`paired results <_static/benchmark-data/6d3df8b57b65/comparison/paired-results.jsonl>`,
+:download:`baseline timing blocks <_static/benchmark-data/6d3df8b57b65/baseline/results.jsonl.gz>`,
+:download:`measured-revision timing blocks <_static/benchmark-data/6d3df8b57b65/candidate/results.jsonl.gz>`
+and :download:`frozen inputs <_static/benchmark-data/6d3df8b57b65/candidate/corpus.jsonl.gz>`.
+The :download:`revision record <_static/benchmark-data/6d3df8b57b65/revisions.json>` maps the archived
+library source and native binary fingerprints to their Git commits.
+The :doc:`small-input-performance` report describes the optimization experiments.
 
-   Released-version measurements across the sampled rectangle counts. Fitted
-   curves describe these observations; do not extrapolate them into complexity
-   claims or runtime guarantees.
+.. figure:: _static/img/packing_examples_2_1_1.svg
+   :alt: Two 200-rectangle packings from the 2.1.1 release, showing their bounding boxes and unoccupied space.
 
-What to watch for
-=================
-
-* Similar rectangle counts can have very different costs. In this sample,
-  256 duplicate-sized tiles took 5.21 ms at the median with 100% median density,
-  while 200 uniformly sampled rectangles took 3.50 s.
-* Packing quality depends on shape and constraints. Very large coordinates
-  may require approximation; inspect the resulting density on your own data.
-* The sample is small: eight inputs per random family and count. It cannot
-  establish production tail latency, worst-case runtime or failure probability.
-* These are repeated warm calls on one machine. Memory use, startup time,
-  concurrent application performance and competing packages were not measured.
-
-Details and reproducibility
-===========================
-
-The supporting dataset has 324 measured workloads, including structured and
-constrained cases. All 322 expected successes produced valid geometry; the
-two deliberately impossible inputs failed as expected. There were no timeouts.
-
-The detailed report includes the inputs and raw measurements. The methodology
-explains how to reproduce the run and compare releases.
+   Historical examples from the 2.1.1 release. Each diagram shows one
+   measured input at its own scale. The full :doc:`2.1.1 release report
+   <benchmark-details>` includes the corresponding release measurements.
 
 .. toctree::
    :maxdepth: 1
 
-   benchmark-details
+   Reviewed commit 6d3df8b57b65 <benchmark-6d3df8b57b65>
+   2.1.1 release overview <performance-2.1.1>
+   2.1.1 release measurements <benchmark-details>
    benchmark-methodology

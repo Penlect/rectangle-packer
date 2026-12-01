@@ -144,20 +144,12 @@ rectangle area already has the smallest possible bounding box.
 Feasibility test for one candidate
 ----------------------------------
 
-For one specific candidate width and height, feasibility is tested by
-placing rectangles one by one into an initially empty internal grid.
-
-Each placement performs:
-
-1. region search:
-   find the first free region that can hold the rectangle,
-2. split/update:
-   cut row/column boundaries where needed and mark the occupied region.
-
-If any rectangle cannot be placed, the candidate is infeasible.
-If all are placed, the search scores the candidate using the occupied
-width and the trial height. The output bounding box is measured from the
-final coordinates and original rectangle sizes.
+For a given width and height, the solver tries to place each rectangle
+in order. If a rectangle has no available placement, that trial ends.
+Another order may still succeed in the same box. If the trial places all
+rectangles, the search scores the occupied width times the trial height.
+The public bounding box is measured from the final coordinates and
+original rectangle sizes.
 
 
 Internal grid model
@@ -199,16 +191,10 @@ The loop maintains:
 * best feasible area and dimensions found so far,
 * bounds from user constraints and rectangle minima.
 
-After each candidate test:
-
-* on success:
-  the best area bound is reduced,
-* on failure (or no improvement):
-  height is increased by an adaptive step and width is recomputed so the
-  next candidate stays below the current best area.
-
-This "increase height, decrease width" pattern explores candidates of
-strictly smaller area than the current best feasible result.
+A successful trial tightens the area bound. The search advances the
+height and limits the next width to the largest value that could improve
+on the bound. Once even the widest input rectangle exceeds that width,
+the sweep is finished.
 
 
 Search-step acceleration
@@ -296,9 +282,10 @@ Runtime depends on both:
 * rectangle size scale and shape distribution.
 
 The dominant cost is repeated feasibility testing of candidate boxes.
-The adaptive coarse/refine logic primarily improves worst-tail behavior
-for thin-rectangle pathologies while preserving strong behavior on
-typical random-style inputs.
+On small inputs, the number of placement changes determines how many
+heights the exact sweep tests. Larger inputs use coarse stepping and
+local refinement to limit repeated trials. Each packing call uses one
+thread. Its strip workspace can grow quadratically with rectangle count.
 
 
 Implementation map
