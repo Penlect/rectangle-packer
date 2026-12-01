@@ -26,7 +26,7 @@ Rectangle Packing Algorithm for Building CSS Sprites`_.
 Installation
 ============
 
-Install the latest version from `PyPI`_:
+Install from `PyPI`_ with Python 3.11 or later.
 
 .. code:: sh
 

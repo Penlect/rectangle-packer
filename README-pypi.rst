@@ -10,6 +10,8 @@ an enclosing bounding box with small area and no overlaps.
 Installation
 ============
 
+Requires Python 3.11 or later.
+
 .. code:: sh
 
     python3 -m pip install rectangle-packer

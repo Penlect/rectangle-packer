@@ -63,8 +63,31 @@ jobs:
         path: dist/*.tar.gz
         if-no-files-found: error
 
+  test_sdist:
+    name: Test source install on Python 3.11
+    needs: make_sdist
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.11"
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cibw-sdist
+          path: ${{ runner.temp }}/sdist
+
+      - name: Install the source archive and run packing tests
+        working-directory: ${{ runner.temp }}
+        run: |
+          python -m venv sdist-venv
+          sdist-venv/bin/python -m pip install sdist/*.tar.gz
+          sdist-venv/bin/python -m unittest discover -v -s "$GITHUB_WORKSPACE/test" -p test_pack.py
+
   upload_all:
-    needs: [build_wheels, make_sdist]
+    needs: [build_wheels, test_sdist]
     environment: pypi
     permissions:
       contents: read
