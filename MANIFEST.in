@@ -6,4 +6,5 @@ include rpack/*.pxd
 include LICENSE.md
 include README-pypi.rst
 include misc/*.py
+include benchmark/count_instructions.c
 include Makefile

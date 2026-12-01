@@ -63,6 +63,7 @@ def source_files(root: Path = ROOT) -> dict[str, str]:
         "rpack/*.pxd",
         "src/*.c",
         "include/*.h",
+        "benchmark/*.c",
         "benchmark/*.py",
         "test/*.py",
     ):

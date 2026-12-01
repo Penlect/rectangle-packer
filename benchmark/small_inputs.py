@@ -160,6 +160,8 @@ def main():
                         runner._validate_positions(data["sizes"][:len(prefix)], prefix, case["job"],
                                                    data["max_width"], data["max_height"])
                     record["prefix_length"] = len(prefix)
+                else:
+                    raise ValueError("infeasible workload succeeded during prefix validation")
             print(json.dumps(dict(split=split, **record)), file=stream, flush=True)
 
 
