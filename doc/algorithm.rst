@@ -15,9 +15,9 @@ At a high level, the algorithm repeatedly asks two questions:
 1. For this candidate bounding box, can all rectangles be packed?
 2. If yes, can we make the box area even smaller and still succeed?
 
-To answer these questions efficiently, the core uses a dynamic grid
-representation plus a search loop that adapts its step size when it
-detects stalled progress.
+For general inputs the core partitions space at rectangle edges. It reuses
+the same storage while trying candidate boxes. For small inputs it advances
+to the next height at which a placement can change.
 
 
 Terminology
@@ -101,11 +101,28 @@ overflow safety are prioritized over completeness for extreme bigint
 inputs.
 
 
+Direct layouts
+--------------
+
+A singleton fits at the origin. A pair must separate along at least one
+axis, so the solver compares the horizontal and vertical arrangements.
+For three rectangles it tests a strip and each choice of a singleton
+beside a stacked pair, in both axes. If the area cannot be represented
+or no arrangement fits, the grid path handles the triple.
+
+Rectangles with a common height can fill one row at full density when
+the width bound permits it. The analogous rule applies to a column.
+For identical rectangles under two constraints, the solver selects the
+feasible grid with the fewest empty cells. Binning origins by tile width
+and height proves the capacity bound since two origins in one bin imply
+overlap. A lossy bigint retry retains its established layout choices
+because equally dense rounded layouts can have different original areas.
+
+
 Strategy sweep (ordering and global transpose)
 ----------------------------------------------
 
-The solver does not rely on a single rectangle order. It evaluates four
-strategy variants and keeps the best result:
+The general search considers four combinations of order and orientation.
 
 1. original orientation, sorted by height,
 2. original orientation, sorted by width,
@@ -116,6 +133,12 @@ Here, "globally transposed" means all rectangles are solved in swapped
 axes (width/height exchanged), and the final coordinates are transposed
 back before returning. This explores a different search geometry without
 changing the user-visible rectangle sizes.
+
+
+An exact height sweep can omit a repeated dimension order. With symmetric
+bounds and equal multiplicities for each shape and its transpose, it can
+also omit the second orientation. A packing that reaches the total
+rectangle area already has the smallest possible bounding box.
 
 
 Feasibility test for one candidate
@@ -132,36 +155,29 @@ Each placement performs:
    cut row/column boundaries where needed and mark the occupied region.
 
 If any rectangle cannot be placed, the candidate is infeasible.
-If all are placed, the candidate is feasible and yields a used width,
-used height, and area.
+If all are placed, the search scores the candidate using the occupied
+width and the trial height. The output bounding box is measured from the
+final coordinates and original rectangle sizes.
 
 
 Internal grid model
 -------------------
 
-The core does not allocate one cell per coordinate. Instead it stores a
-partitioned grid where boundaries appear only where needed.
+The packing driver partitions the plane into vertical strips. Each strip
+records its left edge, the highest occupied edge (its skyline), and the
+free intervals below that edge. Caching the largest such interval lets
+the search rule out all enclosed holes with one comparison.
 
-It uses three coupled structures:
+For each rectangle, scan strips from left to right. In a strip, try its
+lowest vertically fitting interval and check the full height of the
+rectangle across adjoining strips. If they fit, split the last strip
+at the right edge when necessary and subtract the occupied interval
+from each covered strip. The same routine replays the winning dimensions
+to generate coordinates in input order.
 
-* row and column cell lists:
-  ordered linked lists that store segment end positions,
-* jump matrix:
-  a row/column lookup table for occupancy and skip pointers,
-* region descriptor:
-  the candidate row/column span for the current rectangle.
-
-As rectangles are placed, rows and columns are split at rectangle
-borders. This creates finer cells only where geometric detail is needed.
-
-The jump matrix stores either:
-
-* free (empty entry),
-* a pointer to the next row cell to jump to,
-* a sentinel meaning "column is full here".
-
-This lets the search skip known blocked zones quickly instead of
-retesting them cell-by-cell.
+The cell-level C interface retains its linked row and column lists and
+jump matrix. It also supplies an independent reference for tests of the
+strip representation.
 
 Extra grid lines have been added to the image below to demonstrate how
 cells are created.
@@ -197,6 +213,22 @@ strictly smaller area than the current best feasible result.
 
 Search-step acceleration
 ========================
+
+Height events for small inputs
+------------------------------
+
+For fewer than 100 rectangles, each trial identifies the earliest box
+height at which a rejected placement could fit above a strip's skyline.
+A proposed rise can be ignored if the rectangle would still intersect a
+higher neighboring skyline. The enclosing width only shrinks during the
+sweep. It can eliminate positions to the right, but cannot create an
+earlier fitting position. Until the first height event, the same placements
+therefore remain feasible or the trial fails earlier. A successful layout
+with the same used width cannot improve its area at a greater height.
+
+This gives an exact height sweep **for the selected placement order**.
+Other layouts for the same rectangles can still be denser. Larger inputs
+and lossy bigint retries retain the adaptive schedule described below.
 
 Why acceleration is needed
 --------------------------

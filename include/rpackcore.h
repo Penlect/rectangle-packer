@@ -72,11 +72,17 @@ struct grid {
     CellLink *rows;
 
     JumpMatrix jump_matrix;
+    struct strip *strips;
+    int exact_events;
+    long min_area;
 };
 typedef struct grid Grid;
 
 Grid *grid_alloc(size_t size, long width, long height);
+/* For grid_search_bbox and grid_pack_positions. */
+Grid *packing_grid_alloc(size_t size, long width, long height);
 void grid_free(Grid *grid);
+size_t grid_pack_positions(Grid *grid, Rectangle *sizes, size_t count);
 void grid_clear(Grid *self);
 long grid_find_region(Grid *grid, const Rectangle *rectangle, Region *reg);
 int grid_split(Grid *self, Region *reg);

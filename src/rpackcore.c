@@ -276,8 +276,190 @@ copy_col(JumpMatrix self, size_t src_i, size_t dest_i,
    regions are free or not.
 */
 
+/* Within each vertical strip, keep the highest occupied edge (the skyline)
+   and the free intervals below it, sorted by increasing y. This makes the
+   common case, a placement on top of the skyline, a single comparison. */
+typedef struct {
+    long bottom, top;
+} Gap;
+
+/* Keep the coarse height search for larger sets, where enumerating all
+   placement events can be costly. Grid size includes one extra slot. */
+#define EXACT_EVENT_GRID_LIMIT 100
+
+typedef struct strip {
+    long left, skyline;
+    Gap *holes;
+    size_t count;
+    long largest_hole;
+} Strip;
+
+/* Can the rectangle span this strip at the y chosen for its left edge? */
+static int strip_covers_height(const Strip *strip, long bottom, long top)
+{
+    size_t i;
+    if (bottom >= strip->skyline)
+        return 1;
+    for (i = 0; i < strip->count; ++i) {
+        const Gap *gap = &strip->holes[i];
+        if (gap->top > bottom)
+            return gap->bottom <= bottom && top <= gap->top;
+    }
+    return 0;
+}
+
+/* Subtract [bottom, top) from a free interval identified during search. */
+static void fill_strip(Strip *strip, long bottom, long top)
+{
+    size_t n = strip->count;
+    Gap *holes = strip->holes;
+    if (bottom >= strip->skyline) {
+        if (bottom > strip->skyline) {
+            holes[strip->count++] = (Gap){strip->skyline, bottom};
+            if (bottom - strip->skyline > strip->largest_hole)
+                strip->largest_hole = bottom - strip->skyline;
+        }
+        strip->skyline = top;
+        return;
+    }
+    size_t k = 0;
+    while (holes[k].top <= bottom)
+        ++k;
+    Gap *gap = &holes[k];
+    long old_size = gap->top - gap->bottom;
+    assert(gap->bottom <= bottom && top <= gap->top);
+    if (bottom == gap->bottom) {
+        if (top < gap->top) {
+            gap->bottom = top;
+        } else {
+            --strip->count;
+            memmove(gap, gap + 1, (n - k - 1) * sizeof(*gap));
+        }
+    } else if (top == gap->top) {
+        gap->top = bottom;
+    } else {
+        memmove(gap + 1, gap, (n - k) * sizeof(*gap));
+        ++strip->count;
+        gap->top = bottom;
+        gap[1].bottom = top;
+    }
+    if (old_size == strip->largest_hole) {
+        long largest = 0;
+        for (size_t j = 0; j < strip->count; ++j) {
+            long height = holes[j].top - holes[j].bottom;
+            if (height > largest)
+                largest = height;
+        }
+        strip->largest_hole = largest;
+    }
+}
+
+/* Every enclosed hole ends at the bottom of a rectangle in the strip. Each
+   such nonzero y also comes from the top of an earlier rectangle outside
+   the strip (it cannot occupy the hole). The distinct hole tops therefore
+   need two distinct rectangles each. Reserve enough space for every strip
+   up front so neither splitting nor replay can allocate or fail partway. */
+static size_t strip_hole_capacity(size_t grid_size)
+{
+    return grid_size / 2;
+}
+
+static size_t pack_strips(Grid *grid, const Rectangle *sizes, size_t count,
+                          Rectangle *positions, long *delta_out, long *width_out)
+{
+    Strip *cols = grid->strips;
+    Gap *storage = (Gap *)(cols + grid->size + 1);
+    size_t ncols = 1, i;
+    long delta = *delta_out, width_used = 0;
+    cols[0] = (Strip){0, 0, storage, 0, 0};
+    cols[1].left = grid->width;  /* Right-edge sentinel. */
+
+    for (i = 0; i < count; ++i) {
+        long w = sizes[i].width, h = sizes[i].height;
+        long max_left = grid->width - w, max_bottom = grid->height - h;
+        size_t first, past = 0;
+        long bottom = 0, right = 0;
+
+        if (!grid->exact_events && h < delta)
+            delta = h;
+        for (first = 0; cols[first].left <= max_left; ++first) {
+            Strip *c = &cols[first];
+            size_t k;
+            /* Try only the lowest vertically fitting interval in this
+               strip, as in the jump-grid placement rule. */
+            if (c->largest_hole >= h) {
+                k = 0;
+                while (c->holes[k].top - c->holes[k].bottom < h)
+                    ++k;
+                bottom = c->holes[k].bottom;
+            } else {
+                bottom = c->skyline;
+                if (bottom > max_bottom) {
+                    /* Until the box reaches skyline+h this column rejects
+                       the same rectangle. An overflowing event is beyond
+                       every representable candidate height. */
+                    if (bottom <= LONG_MAX - h) {
+                        long shortfall = bottom + h - grid->height;
+                        if (shortfall < delta) {
+                            /* The new rectangle would extend above every
+                               existing skyline. Check whether a higher
+                               neighbor blocks it even after this rise. */
+                            size_t j = first + 1;
+                            long candidate_right = c->left + w;
+                            if (grid->exact_events) {
+                                while (cols[j].left < candidate_right &&
+                                       cols[j].skyline <= bottom)
+                                    ++j;
+                            }
+                            if (!grid->exact_events ||
+                                cols[j].left >= candidate_right)
+                                delta = shortfall;
+                        }
+                    }
+                    continue;
+                }
+            }
+
+            right = c->left + w;
+            for (past = first + 1; cols[past].left < right; ++past)
+                if (!strip_covers_height(&cols[past], bottom, bottom + h))
+                    break;
+            if (cols[past].left >= right)
+                break;
+        }
+        if (cols[first].left > max_left)
+            break;
+
+        if (positions != NULL) {
+            positions[i].x = cols[first].left;
+            positions[i].y = bottom;
+        }
+        if (right < cols[past].left) {
+            /* Split the last covered strip. The new strip inherits its
+               skyline and holes before the occupied portion is removed. */
+            Strip prev = cols[past - 1];
+            Gap *new_holes = storage + ncols * strip_hole_capacity(grid->size);
+            if (prev.count != 0)
+                memcpy(new_holes, prev.holes, prev.count * sizeof(*new_holes));
+            memmove(&cols[past + 1], &cols[past],
+                    (ncols + 1 - past) * sizeof(*cols));
+            cols[past] = (Strip){right, prev.skyline, new_holes, prev.count, prev.largest_hole};
+            ++ncols;
+        }
+        for (size_t j = first; j < past; ++j) {
+            fill_strip(&cols[j], bottom, bottom + h);
+            assert(cols[j].count <= strip_hole_capacity(grid->size));
+        }
+        if (right > width_used)
+            width_used = right;
+    }
+    *delta_out = delta;
+    *width_out = width_used;
+    return i;
+}
+
 /* grid_alloc allocates memory for a new Grid */
-Grid *grid_alloc(size_t size, long width, long height)
+static Grid *alloc_grid(size_t size, long width, long height, int use_strips)
 {
     Grid *grid = NULL;
     if ((grid = malloc(sizeof(*grid))) == NULL) {
@@ -292,6 +474,25 @@ Grid *grid_alloc(size_t size, long width, long height)
     grid->cols = NULL;
     grid->rows = NULL;
     grid->jump_matrix = NULL;
+
+    grid->strips = NULL;
+    grid->min_area = 0;
+    grid->exact_events = use_strips && size <= EXACT_EVENT_GRID_LIMIT;
+    if (use_strips) {
+        /* Strip carries long members, so the trailing Gap array is
+           suitably aligned. Check both products and their sum. */
+        size_t holes_per_strip = strip_hole_capacity(size);
+        if (size < SIZE_MAX / sizeof(Strip)) {
+            size_t bytes = (size + 1) * sizeof(Strip);
+            if (holes_per_strip <= (SIZE_MAX - bytes) / sizeof(Gap) / size)
+                grid->strips = malloc(bytes + size * holes_per_strip * sizeof(Gap));
+        }
+        if (grid->strips == NULL) {
+            grid_free(grid);
+            return NULL;
+        }
+        return grid;
+    }
 
     if ((grid->cols = alloc_cell_link(size, width)) == NULL) {
         grid_free(grid);
@@ -309,6 +510,18 @@ Grid *grid_alloc(size_t size, long width, long height)
     return grid;
 }
 
+/* The cell-level C API exposes rows and columns. Packing trials use
+   strips and allocate only the workspace for that representation. */
+Grid *grid_alloc(size_t size, long width, long height)
+{
+    return alloc_grid(size, width, height, 0);
+}
+
+Grid *packing_grid_alloc(size_t size, long width, long height)
+{
+    return alloc_grid(size, width, height, 1);
+}
+
 /* grid_free frees the memory allocated by Grid  */
 void grid_free(Grid * grid)
 {
@@ -324,6 +537,7 @@ void grid_free(Grid * grid)
     if (grid->jump_matrix != NULL) {
         free(grid->jump_matrix);
     }
+    free(grid->strips);
     free(grid);
 }
 
@@ -543,6 +757,16 @@ grid_try_pack(Grid * grid, const Rectangle * sizes, long delta_init,
     long grid_w = 0;
     Region reg;
 
+    if (grid->strips != NULL) {
+        size_t count = grid->size - 1;
+        size_t placed = pack_strips(grid, sizes, count, NULL, &delta, &grid_w);
+        if (delta_out != NULL)
+            *delta_out = delta;
+        if (grid_w_out != NULL)
+            *grid_w_out = grid_w;
+        return count != 0 && placed == count;
+    }
+
     grid_clear(grid);
     reg.col_cell = NULL;
     for (i = 0; i < grid->size - 1; i++) {
@@ -572,6 +796,31 @@ grid_try_pack(Grid * grid, const Rectangle * sizes, long delta_init,
         *grid_w_out = grid_w;
     }
     return reg.col_cell != NULL;
+}
+
+/* Replay the winning box and return the number placed in packing order. */
+size_t grid_pack_positions(Grid *grid, Rectangle *sizes, size_t count)
+{
+    size_t i;
+    if (count >= grid->size)
+        return 0;
+    if (grid->strips != NULL) {
+        long delta = LONG_MAX, used_width;
+        i = pack_strips(grid, sizes, count, sizes, &delta, &used_width);
+    } else {
+        Region reg;
+        grid_clear(grid);
+        for (i = 0; i < count; ++i) {
+            grid_find_region(grid, &sizes[i], &reg);
+            if (reg.col_cell == NULL)
+                break;
+            sizes[i].x = start_pos(reg.col_cell_start);
+            sizes[i].y = start_pos(reg.row_cell_start);
+            if (grid_split(grid, &reg) != 0)
+                break;
+        }
+    }
+    return i;
 }
 
 static void
@@ -646,7 +895,6 @@ long
 grid_search_bbox(Grid * grid, const Rectangle * sizes,
                  const BBoxRestrictions * bbr)
 {
-    long happy_area = 1;        /* Todo */
     long start_width, area, best_h, best_w, delta, grid_w;
     long effective_delta, max_effective_delta;
     unsigned long long stall_streak;
@@ -688,9 +936,8 @@ grid_search_bbox(Grid * grid, const Rectangle * sizes,
             found = 1;
             improved = 1;
             assert(area < bbr->max_area);
-            if (area <= happy_area) {
-                /* We have found a solution the caller is happy
-                   with. End search. */
+            if (area <= grid->min_area) {
+                /* Occupied rectangle area is a geometric lower bound. */
                 goto done;
             }
         }
@@ -701,7 +948,8 @@ grid_search_bbox(Grid * grid, const Rectangle * sizes,
         }
 
         stall_trigger = 0;
-        if (!improved && grid->height >= COARSE_LOW_DELTA_MIN_HEIGHT) {
+        if (!grid->exact_events && !improved &&
+            grid->height >= COARSE_LOW_DELTA_MIN_HEIGHT) {
             stall_trigger = coarse_trigger_for_delta(COARSE_TRIGGER, delta);
         }
 
@@ -963,11 +1211,80 @@ static void test_grid_split_overflow(void)
     grid_free(grid);
 }
 
-static void test_grid_search_one_unit_improvement(void)
+static void test_strip_allocation_overflow(void)
+{
+    assert(packing_grid_alloc(SIZE_MAX, 0, 0) == NULL);
+    assert(packing_grid_alloc(SIZE_MAX / sizeof(Strip) - 1, 0, 0) == NULL);
+}
+
+static void test_strip_hole_updates(void)
+{
+    Gap holes[4];
+    Strip strip = {0, 0, holes, 0, 0};
+    fill_strip(&strip, 5, 8);
+    fill_strip(&strip, 1, 3);
+    assert(strip.count == 2);
+    assert(strip.skyline == 8);
+    assert(strip_covers_height(&strip, 0, 1));
+    assert(strip_covers_height(&strip, 3, 5));
+    assert(!strip_covers_height(&strip, 3, 6));
+    fill_strip(&strip, 4, 5);
+    fill_strip(&strip, 0, 1);
+    assert(strip.count == 1);
+    assert(strip.holes[0].bottom == 3 && strip.holes[0].top == 4);
+    fill_strip(&strip, 3, 4);
+    assert(strip.count == 0);
+    assert(strip_covers_height(&strip, 8, 9));
+}
+
+/* Compare the strip search to the cell grid at *every* integer height.
+   A missed skyline event or an incorrect cavity update can lose the best
+   area even when the final replay is a valid, nonoverlapping packing. */
+static void test_height_events(void)
+{
+    enum { count = 9 };
+    Rectangle rects[count] = {{0}};
+    Grid *strips = packing_grid_alloc(count + 1, 0, 0);
+    Grid *cells = grid_alloc(count + 1, 0, 0);
+    uint32_t seed = 0x31c809;
+    int trial;
+    assert(strips && cells);
+    assert(grid_pack_positions(strips, rects, count + 1) == 0);
+    for (trial = 0; trial < 256; ++trial) {
+        BBoxRestrictions bbr = {1, 15 + trial % 29, 1, 11 + trial % 31, LONG_MAX};
+        long h, best = LONG_MAX;
+        size_t i;
+        for (i = 0; i < count; ++i) {
+            seed = 1664525u * seed + 1013904223u;
+            rects[i].width = 1 + (seed >> 16) % 13;
+            seed = 1664525u * seed + 1013904223u;
+            rects[i].height = 1 + (seed >> 16) % 11;
+            if (rects[i].width > bbr.min_width)
+                bbr.min_width = rects[i].width;
+            if (rects[i].height > bbr.min_height)
+                bbr.min_height = rects[i].height;
+        }
+        for (h = bbr.min_height; h <= bbr.max_height; ++h) {
+            long width;
+            cells->width = bbr.max_width;
+            cells->height = h;
+            if (grid_try_pack(cells, rects, LONG_MAX, NULL, &width) && width * h < best)
+                best = width * h;
+        }
+        if (grid_search_bbox(strips, rects, &bbr) < 0)
+            assert(best == LONG_MAX);
+        else
+            assert(strips->width * strips->height == best);
+    }
+    grid_free(cells);
+    grid_free(strips);
+}
+
+static void test_grid_search_one_unit_improvement(int use_strips)
 {
     const long widths[] = {1, 7, LONG_MAX - 1};
     size_t i;
-    Grid *grid = grid_alloc(2, 0, 0);
+    Grid *grid = alloc_grid(2, 0, 0, use_strips);
     assert(grid != NULL);
 
     for (i = 0; i < sizeof(widths) / sizeof(widths[0]); i++) {
@@ -987,7 +1304,7 @@ static void test_grid_search_one_unit_improvement(void)
     grid_free(grid);
 }
 
-static void test_grid_search_one_unit_improvement_after_failure(void)
+static void test_grid_search_one_unit_improvement_after_failure(int use_strips)
 {
     const Rectangle sizes[] = {
         {.width = 7, .height = 1}, {.width = 2, .height = 4},
@@ -997,7 +1314,7 @@ static void test_grid_search_one_unit_improvement_after_failure(void)
         .min_width = 7, .max_width = 11,
         .min_height = 4, .max_height = 10, .max_area = 36
     };
-    Grid *grid = grid_alloc(5, 0, 0);
+    Grid *grid = alloc_grid(5, 0, 0, use_strips);
     assert(grid != NULL);
 
     /* The first strict-area candidate (8 x 4) fails; 7 x 5 succeeds. */
@@ -1007,7 +1324,7 @@ static void test_grid_search_one_unit_improvement_after_failure(void)
     grid_free(grid);
 }
 
-static void test_grid_search_excludes_equal_area(void)
+static void test_grid_search_excludes_equal_area(int use_strips)
 {
     const Rectangle sizes[] = {
         {.width = 2, .height = 2}, {.width = 2, .height = 2}
@@ -1016,7 +1333,7 @@ static void test_grid_search_excludes_equal_area(void)
         .min_width = 2, .max_width = 4,
         .min_height = 2, .max_height = 4, .max_area = 8
     };
-    Grid *grid = grid_alloc(3, 0, 0);
+    Grid *grid = alloc_grid(3, 0, 0, use_strips);
     assert(grid != NULL);
 
     /* Both 4 x 2 and 2 x 4 pack perfectly, but neither improves area 8. */
@@ -1030,7 +1347,7 @@ static void test_grid_search_excludes_equal_area(void)
     grid_free(grid);
 }
 
-static void test_grid_search_keeps_success_after_failure(void)
+static void test_grid_search_keeps_success_after_failure(int use_strips)
 {
     const Rectangle sizes[] = {
         {.width = 2, .height = 3}, {.width = 2, .height = 3},
@@ -1040,7 +1357,7 @@ static void test_grid_search_keeps_success_after_failure(void)
         .min_width = 2, .max_width = 6,
         .min_height = 3, .max_height = 6, .max_area = 19
     };
-    Grid *grid = grid_alloc(4, 0, 0);
+    Grid *grid = alloc_grid(4, 0, 0, use_strips);
     assert(grid != NULL);
 
     /* 6 x 3 and 4 x 4 succeed; later 3 x 5 and 2 x 6 candidates fail. */
@@ -1050,7 +1367,7 @@ static void test_grid_search_keeps_success_after_failure(void)
     grid_free(grid);
 }
 
-static void test_grid_search_failure(void)
+static void test_grid_search_failure(int use_strips)
 {
     const Rectangle sizes[] = {
         {.width = 2, .height = 2}, {.width = 2, .height = 2}
@@ -1059,7 +1376,7 @@ static void test_grid_search_failure(void)
         .min_width = 2, .max_width = 3,
         .min_height = 2, .max_height = 3, .max_area = LONG_MAX
     };
-    Grid *grid = grid_alloc(3, 0, 0);
+    Grid *grid = alloc_grid(3, 0, 0, use_strips);
     assert(grid != NULL);
 
     assert(grid_search_bbox(grid, sizes, &bbr) == -1);
@@ -1079,14 +1396,19 @@ int main(void)
     test_jump_matrix_size_overflow();
     printf("JUMP MATRIX: PASSED\n");
     test_grid();
+    test_strip_hole_updates();
+    test_strip_allocation_overflow();
     test_grid_split();
     test_grid_split_overflow();
     printf("GRID: PASSED\n");
-    test_grid_search_one_unit_improvement();
-    test_grid_search_one_unit_improvement_after_failure();
-    test_grid_search_excludes_equal_area();
-    test_grid_search_keeps_success_after_failure();
-    test_grid_search_failure();
+    test_height_events();
+    for (int use_strips = 0; use_strips <= 1; ++use_strips) {
+        test_grid_search_one_unit_improvement(use_strips);
+        test_grid_search_one_unit_improvement_after_failure(use_strips);
+        test_grid_search_excludes_equal_area(use_strips);
+        test_grid_search_keeps_success_after_failure(use_strips);
+        test_grid_search_failure(use_strips);
+    }
     printf("GRID SEARCH: PASSED\n");
     return 0;
 }

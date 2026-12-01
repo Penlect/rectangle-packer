@@ -20,7 +20,7 @@ import ctypes
 import math
 from typing import Iterable, List, Optional, Sequence, Tuple
 
-from rpack._core import pack as _pack
+from rpack._core import _pack_rounded, pack as _pack
 from rpack._core import PackingImpossibleError
 
 _CLONG_BITS = ctypes.sizeof(ctypes.c_long) * 8
@@ -381,7 +381,8 @@ def pack_with_bigint_fallback(
         factor_x = scale_x * approx_scale
         factor_y = scale_y * approx_scale
         try:
-            positions = _pack(
+            pack_scaled = _pack_rounded if approx_scale > 1 else _pack
+            positions = pack_scaled(
                 scaled_sizes,
                 _bound_arg(scaled_max_width),
                 _bound_arg(scaled_max_height),
