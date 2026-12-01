@@ -5,6 +5,12 @@ Changelog
 Unreleased
 ==========
 
+**Python compatibility**
+
+* The next feature release requires Python 3.11 or later. Python 3.9 and 3.10
+  have both reached end of life. The 2.1 series, most recently 2.1.1, is the
+  last to support them.
+
 **Bugfixes:**
 
 * Fix a hang in ``rpack.pack()`` when bounding-box refinement reaches the
