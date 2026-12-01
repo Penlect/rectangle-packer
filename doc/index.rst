@@ -63,6 +63,7 @@ discussion at stackoverflow_.
    rpack
    algorithm
    benchmarks
+   small-input-performance
    changelog
 
 .. |PyPI-Versions| image:: https://img.shields.io/pypi/pyversions/rectangle-packer.svg

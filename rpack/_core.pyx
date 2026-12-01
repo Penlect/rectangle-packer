@@ -14,11 +14,6 @@ from cpython.mem cimport PyMem_Malloc, PyMem_Free
 
 
 DEF NO_POSITION = -1
-DEF CASE_0 = 0
-DEF CASE_1 = 1
-DEF CASE_2 = 2
-DEF CASE_3 = 3
-DEF CASE_4 = 4
 
 
 class PackingImpossibleError(Exception):
@@ -205,25 +200,26 @@ cdef class RectangleSet:
         for i in range(self.length):
             yield self.rectangles[i]
 
-    cdef list positions(self):
-        cdef size_t i = 0, end_i = 0
-        for i in range(self.length):
-            if self.rectangles[i].x == NO_POSITION or \
-                   self.rectangles[i].y == NO_POSITION:
-                break
-            end_i = i + 1
-        self.sort_by_index(end_i)
-        if end_i != self.length:
-            # Internal packing order can skip input indices. Coordinates
-            # alone identify only the contiguous prefix starting at index 0.
-            for i in range(end_i):
-                if self.rectangles[i].index != i:
-                    end_i = i
-                    break
-        output = [(self.rectangles[i].x, self.rectangles[i].y)
-                  for i in range(end_i)]
-        if end_i != self.length:
-            raise PackingImpossibleError(f"Partial result", output)
+    cdef list positions(self, size_t placed, bint transposed):
+        cdef:
+            size_t i, prefix = self.length
+            Rectangle *r
+            list output
+        # The first missing input index marks the end of a usable partial
+        # result. The grid places consecutive entries in its sorted order.
+        for i in range(placed, self.length):
+            if self.rectangles[i].index < prefix:
+                prefix = self.rectangles[i].index
+        output = [None] * <Py_ssize_t>prefix
+        for i in range(placed):
+            r = &self.rectangles[i]
+            if r.index < prefix:
+                if transposed:
+                    output[r.index] = (r.y, r.x)
+                else:
+                    output[r.index] = (r.x, r.y)
+        if placed != self.length:
+            raise PackingImpossibleError("Partial result", output)
         return output
 
     cdef bbox_size(self):
@@ -259,8 +255,36 @@ cdef class RectangleSet:
         self.min_width, self.min_height = self.min_height, self.min_width
         self.max_width, self.max_height = self.max_height, self.max_width
 
-    cdef void sort_by_index(self, size_t length) nogil:
-        qsort(<void*>(self.rectangles), length, sizeof(Rectangle), rectangle_index_cmp)
+    cdef bint height_order_matches_width(self) noexcept:
+        cdef size_t i
+        # Height ties already break by descending width (and vice versa).
+        for i in range(1, self.length):
+            if self.rectangles[i - 1].width < self.rectangles[i].width:
+                return False
+        return True
+
+    cdef bint transpose_symmetric(self):
+        # Called on height-sorted rectangles with symmetric bounds. Entire
+        # sorted dimension sequences are equal after transposition precisely
+        # when each shape has the same multiplicity as its transpose.
+        cdef size_t i = 0, end, j, count
+        cdef long w, h
+        while i < self.length:
+            w = self.rectangles[i].width
+            h = self.rectangles[i].height
+            end = i + 1
+            while (end < self.length and self.rectangles[end].width == w and
+                   self.rectangles[end].height == h):
+                end += 1
+            if w != h:
+                count = 0
+                for j in range(self.length):
+                    if self.rectangles[j].width == h and self.rectangles[j].height == w:
+                        count += 1
+                if count != end - i:
+                    return False
+            i = end
+        return True
 
     cdef void sort_by_width(self) nogil:
         qsort(<void*>(self.rectangles), self.length, sizeof(Rectangle), rectangle_width_cmp)
@@ -284,13 +308,6 @@ cdef class RectangleSet:
             r.x += x
             r.y += y
 
-    cdef void transpose(self) nogil:
-        cdef size_t i
-        cdef Rectangle *r
-        for i in range(self.length):
-            r = &self.rectangles[i]
-            r.x, r.y = r.y, r.x
-
 
 cdef class Grid:
 
@@ -299,7 +316,7 @@ cdef class Grid:
         CGrid *cgrid
 
     def __cinit__(self, size_t size, long width=0, long height=0):
-        self.cgrid = grid_alloc(size, width, height)
+        self.cgrid = packing_grid_alloc(size, width, height)
         if not self.cgrid:
             raise MemoryError("Failed to allocate grid")
 
@@ -310,10 +327,10 @@ cdef class Grid:
     cdef (long, long) search_bbox(
             self, RectangleSet rset, BBoxRestrictions *bbr):
         cdef long status
-        if self.cgrid.size + 1 < rset.length:
+        if self.cgrid.size - 1 != rset.length:
             raise PackingImpossibleError(
                 (
-                    "Too many rectangles for allocated grid size "
+                    "Rectangle count differs from allocated grid size "
                     f"(grid={self.cgrid.size}, rectangles={rset.length})"
                 ),
                 [],
@@ -326,11 +343,8 @@ cdef class Grid:
             return self.cgrid.width, self.cgrid.height
         return self.cgrid.width, -self.cgrid.height
 
-    cdef int pack(self, RectangleSet rset, long width, long height) except -1:
-        cdef size_t i = 0
-        cdef int split_status
-        cdef Region reg
-        if self.cgrid.size + 1 < rset.length:
+    cdef Py_ssize_t pack(self, RectangleSet rset, long width, long height) except -1:
+        if self.cgrid.size <= rset.length:
             raise PackingImpossibleError(
                 (
                     "Too many rectangles for allocated grid size "
@@ -341,26 +355,114 @@ cdef class Grid:
         with nogil:
             self.cgrid.width = width
             self.cgrid.height = height
-            grid_clear(self.cgrid)
-            for i in range(rset.length):
-                r = &rset.rectangles[i]
-                grid_find_region(self.cgrid, r, &reg)
-                if reg.col_cell == NULL:
-                    r.x = NO_POSITION
-                    r.y = NO_POSITION
-                    return 1
-                r.x = start_pos(reg.col_cell_start)
-                r.y = start_pos(reg.row_cell_start)
-                split_status = grid_split(self.cgrid, &reg)
-                if split_status != 0:
-                    r.x = NO_POSITION
-                    r.y = NO_POSITION
-                    return 1
-        return 0
+            return grid_pack_positions(self.cgrid, rset.rectangles, rset.length)
+
+
+cdef list pack_pair(RectangleSet rset, long max_width, long max_height):
+    # A pair must be separated along x or y. Compare the two compact
+    # layouts after cancelling max_width_of_pair * max_height_of_pair.
+    # Each remaining product is bounded by an individual rectangle's area.
+    if rset.sum_width <= max_width:
+        if (rset.sum_height > max_height or
+                rset.min_width * rset.max_height <= rset.max_width * rset.min_height):
+            return [(0, 0), (rset.rectangles[0].width, 0)]
+    if rset.sum_height <= max_height:
+        return [(0, 0), (0, rset.rectangles[0].height)]
+    raise PackingImpossibleError("Partial result", [(0, 0)])
+
+
+cdef list pack_three(RectangleSet rset, long max_width, long max_height):
+    # Of the three pairwise separations, at least two use the same axis.
+    # Along that axis the common rectangle is either between the other
+    # two (one strip) or to one side of them (a strip or a stacked pair).
+    # Enumerate these layouts in both orientations, keeping input indices.
+    cdef:
+        int axis, i, j, k, best_axis = 0
+        long width[3]
+        long height[3]
+        long x[3]
+        long y[3]
+        long box_w, box_h, limit_w, limit_h, area, best_area = LONG_MAX
+    for axis in range(2):
+        limit_w = max_height if axis else max_width
+        limit_h = max_width if axis else max_height
+        for i in range(3):
+            width[i] = rset.rectangles[i].height if axis else rset.rectangles[i].width
+            height[i] = rset.rectangles[i].width if axis else rset.rectangles[i].height
+
+        box_w = width[0] + width[1] + width[2]
+        box_h = max(height[0], height[1], height[2])
+        if box_w <= limit_w and box_h <= limit_h:
+            area = safe_bbox_area(box_w, box_h)
+            if area < best_area:
+                best_area, best_axis = area, axis
+                x[0], x[1], x[2] = 0, width[0], width[0] + width[1]
+                y[0], y[1], y[2] = 0, 0, 0
+
+        for i in range(3):
+            j, k = (i + 1) % 3, (i + 2) % 3
+            box_w = width[i] + max(width[j], width[k])
+            box_h = max(height[i], height[j] + height[k])
+            if box_w <= limit_w and box_h <= limit_h:
+                area = safe_bbox_area(box_w, box_h)
+                if area < best_area:
+                    best_area, best_axis = area, axis
+                    x[i], x[j], x[k] = 0, width[i], width[i]
+                    y[i], y[j], y[k] = 0, 0, height[j]
+    # Keep the ordinary partial-result and overflow handling when no
+    # layout has a representable area strictly below LONG_MAX.
+    if best_area == LONG_MAX:
+        return None
+    if best_axis:
+        return [(y[i], x[i]) for i in range(3)]
+    return [(x[i], y[i]) for i in range(3)]
+
+
+cdef list pack_strip(RectangleSet rset, bint horizontal):
+    cdef size_t i
+    cdef long offset = 0
+    cdef list output = []
+    for i in range(rset.length):
+        if horizontal:
+            output.append((offset, 0))
+            offset += rset.rectangles[i].width
+        else:
+            output.append((0, offset))
+            offset += rset.rectangles[i].height
+    return output
+
+
+@cython.cdivision(True)
+cdef list pack_identical(RectangleSet rset, long max_width, long max_height):
+    # For equal w*h tiles, binning each origin by (x // w, y // h)
+    # gives a distinct cell per tile. A regular grid attains this bound.
+    cdef:
+        long w = rset.max_width, h = rset.max_height
+        long count = <long>rset.length  # <= sum_width, already checked
+        long max_cols = min(max_width // w, count)
+        long max_rows = min(max_height // h, count)
+        long columns = max_cols, cols, waste, i, placed = count
+        long best_waste = count
+    if 1 + (count - 1) // max_cols > max_rows:
+        placed = max_cols * max_rows  # strictly less than count
+    else:
+        for cols in range(1 + (count - 1) // max_rows, max_cols + 1):
+            # rows * cols can exceed LONG_MAX. Count empty cells without
+            # forming that product.
+            waste = cols - 1 - ((count - 1) % cols)
+            if waste < best_waste:
+                columns = cols
+                best_waste = waste
+                if waste == 0:
+                    break
+    output = [((i % columns) * w, (i // columns) * h) for i in range(placed)]
+    if placed < count:
+        raise PackingImpossibleError("Partial result", output)
+    return output
 
 
 def pack(sizes, long max_width, long max_height):
-    """Pack rectangles by testing four different strategies.
+    """Pack rectangles using direct layouts or four grid strategies.
 
     Strategies:
 
@@ -380,10 +482,23 @@ def pack(sizes, long max_width, long max_height):
     If ``max_width`` or ``max_height`` is too restrictive, a
     ``PackingImpossibleError`` exception might be issued.
     """
+    return _pack_impl(sizes, max_width, max_height, False)
+
+
+def _pack_rounded(sizes, long max_width, long max_height):
+    # Ties in rounded area can differ in true area after rescaling. Retain
+    # the established placement and search order for lossy bigint retries.
+    return _pack_impl(sizes, max_width, max_height, True)
+
+
+cdef list _pack_impl(sizes, long max_width, long max_height, bint preserve_search):
     cdef:
         long area = LONG_MAX
         long w = 0, h = 0, best_w = 0, best_h = 0
-        int case = CASE_0
+        int axis, order
+        bint same_order, symmetric
+        bint transposed = False, by_width = False
+        bint best_transposed = True, best_by_width = True
         BBoxRestrictions bbr
 
     # Direct core callers need the same snapshot before the empty-input check.
@@ -408,7 +523,28 @@ def pack(sizes, long max_width, long max_height):
     elif max_height < rset.max_height:
         raise PackingImpossibleError("max_height less than highest rectangle", list())
 
+    if not preserve_search:
+        if n == 1:
+            return [(0, 0)]
+        if n == 2:
+            return pack_pair(rset, max_width, max_height)
+        if rset.min_height == rset.max_height and rset.sum_width <= max_width:
+            return pack_strip(rset, True)
+        if rset.min_width == rset.max_width and rset.sum_height <= max_height:
+            return pack_strip(rset, False)
+        if rset.min_width == rset.max_width and rset.min_height == rset.max_height:
+            return pack_identical(rset, max_width, max_height)
+
+        if n == 3:
+            positions = pack_three(rset, max_width, max_height)
+            if positions is not None:
+                return positions
+
     grid = Grid(rset.length + 1, 0, 0)
+    if preserve_search:
+        grid.cgrid.exact_events = 0
+    else:
+        grid.cgrid.min_area = rset.area
     bbr = BBoxRestrictions(
         min_width=rset.max_width,
         max_width=max_width,
@@ -416,73 +552,51 @@ def pack(sizes, long max_width, long max_height):
         max_height=max_height,
         max_area=area
     )
-    best_w = max_width
-    best_h = max_height
-
+    # When all trials fail, replay the last (transposed, width-sorted)
+    # strategy in the full user box to recover its valid input prefix.
+    best_w = max_height
+    best_h = max_width
     rset.sort_by_height()
-    w, h = grid.search_bbox(rset, &bbr)
-    area = safe_bbox_area(w, h)
-    if 0 < area < bbr.max_area:
-        bbr.max_area = area
-        best_w = w
-        best_h = h
-        case = CASE_1
+    same_order = grid.cgrid.exact_events and rset.height_order_matches_width()
+    symmetric = (grid.cgrid.exact_events and rset.sum_width == rset.sum_height and
+                 rset.max_width == rset.max_height and
+                 min(max_width, rset.sum_width) == min(max_height, rset.sum_height) and
+                 rset.transpose_symmetric())
 
-    rset.sort_by_width()
-    w, h = grid.search_bbox(rset, &bbr)
-    area = safe_bbox_area(w, h)
-    if 0 < area < bbr.max_area:
-        bbr.max_area = area
-        best_w = w
-        best_h = h
-        case = CASE_2
+    for axis in range(1 if symmetric else 2):
+        if axis:
+            # The first orientation ends in width order, which becomes
+            # height order in the transposed axes.
+            rset.rotate_all()
+            transposed = True
+            by_width = False
+            bbr.min_width, bbr.max_width = rset.max_width, max_height
+            bbr.min_height, bbr.max_height = rset.max_height, max_width
+        for order in range(1 if same_order else 2):
+            if order:
+                rset.sort_by_width()
+                by_width = True
+            w, h = grid.search_bbox(rset, &bbr)
+            area = safe_bbox_area(w, h)
+            if 0 < area < bbr.max_area:
+                bbr.max_area = area
+                best_w, best_h = w, h
+                best_transposed, best_by_width = transposed, by_width
+                if area == grid.cgrid.min_area:
+                    placed = grid.pack(rset, w, h)
+                    return rset.positions(placed, transposed)
 
-    # Rotated
-
-    rset.rotate_all()
-    bbr.min_width = rset.max_width
-    bbr.max_width = max_height
-    bbr.min_height = rset.max_height
-    bbr.max_height = max_width
-
-    w, h = grid.search_bbox(rset, &bbr)
-    area = safe_bbox_area(w, h)
-    if 0 < area < bbr.max_area:
-        bbr.max_area = area
-        best_w = w
-        best_h = h
-        case = CASE_3
-
-    rset.sort_by_width()
-    w, h = grid.search_bbox(rset, &bbr)
-    area = safe_bbox_area(w, h)
-    if 0 < area < bbr.max_area:
-        bbr.max_area = area
-        best_w = w
-        best_h = h
-        case = CASE_4
-
-    # Restore rset to best case
-    if case == CASE_0:
-        best_w = bbr.max_width
-        best_h = bbr.max_height
-    elif case == CASE_1:
+    if transposed != best_transposed:
         rset.rotate_all()
-    elif case == CASE_2:
-        rset.rotate_all()
-        rset.sort_by_width()
-    elif case == CASE_3:
-        rset.sort_by_height()
-    elif case == CASE_4:
-        pass
+        by_width = not by_width
+    if by_width != best_by_width and not same_order:
+        if best_by_width:
+            rset.sort_by_width()
+        else:
+            rset.sort_by_height()
+    placed = grid.pack(rset, best_w, best_h)
+    return rset.positions(placed, best_transposed)
 
-    grid.pack(rset, best_w, best_h)
-
-    # Restore rectangles if rotated
-    if case == CASE_0 or case == CASE_3 or case == CASE_4:
-        rset.transpose()
-
-    return rset.positions()
 
 
 def bbox_size(sizes, positions) -> Tuple[int, int]:

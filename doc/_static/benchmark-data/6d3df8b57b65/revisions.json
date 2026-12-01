@@ -1,0 +1,16 @@
+{
+  "baseline": {
+    "extension_sha256": "9cd1510ceff747f24075a725214865ba832be50dd1256bba9b8c745b6441333d",
+    "git_commit": "efd967c6ecfae1cb7ca136c6c16cdd4eff9ca3ed",
+    "library_source_sha256": "7fb72c8d36cd192cf5e06bb555f433bbebacec3b8744cf57f2a3da867f8ef4df"
+  },
+  "candidate": {
+    "extension_sha256": "dae2180d16b438487708ae155341acf037db4719f2fd3bfb2fb2d34ccdeaeeda",
+    "git_commit": "6d3df8b57b65287c3c508f80eeb420b55b6ea81b",
+    "library_source_sha256": "1481300dda0ccf5f105c9d6be521f250165b0e1b42cde1c1b513852572b61ab6"
+  },
+  "focused_corpus_file_sha256": "8120e63bc347d845d29d990b4f831134fa84aefdd843796427ff4fb6d5102ed8",
+  "focused_csv_sha256": "918cbbc23216c6c68ad742ef523da1183c82a9ccda0b1f88c29afacbf5cee5ef",
+  "harness_git_commit": "6d3df8b57b65287c3c508f80eeb420b55b6ea81b",
+  "standard_corpus_sha256": "85521a70d71fad99adc7f3e968c305a7c0cf30eb07b873e83856d59da8828dff"
+}

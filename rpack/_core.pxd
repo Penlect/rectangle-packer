@@ -12,15 +12,6 @@ cdef extern from "rpackcore.h":
         bint wide
         bint rotated
 
-    ctypedef struct Cell
-
-    cdef long start_pos(const Cell *cell) nogil
-
-    ctypedef struct Region:
-        Cell *row_cell_start
-        Cell *col_cell_start
-        Cell *col_cell
-
     ctypedef struct BBoxRestrictions:
         long min_width
         long max_width
@@ -33,11 +24,12 @@ cdef extern from "rpackcore.h":
         long width
         long height
 
+        int exact_events
+        long min_area
+
     cdef:
-        CGrid *grid_alloc(size_t size, long width, long height) nogil
+        CGrid *packing_grid_alloc(size_t size, long width, long height) nogil
         void grid_free(CGrid *grid) nogil
-        void grid_clear(CGrid *self) nogil
-        long grid_find_region(CGrid *grid, const Rectangle *rectangle, Region *reg) nogil
-        int grid_split(CGrid *self, Region *reg) nogil
+        size_t grid_pack_positions(CGrid *grid, Rectangle *sizes, size_t count) nogil
         long grid_search_bbox(CGrid *grid, const Rectangle *sizes,
                               const BBoxRestrictions *bbr) nogil

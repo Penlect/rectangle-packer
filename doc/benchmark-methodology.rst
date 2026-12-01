@@ -2,13 +2,42 @@
 Benchmark methodology
 =====================
 
-Tools for reproducing measurements and evaluating future releases. For a quick
-assessment of the released package, see :doc:`benchmarks`.
+The :doc:`performance guide <benchmarks>` compares the reviewed optimization
+to the original library on the same frozen inputs. The
+:doc:`2.1.1 release report <benchmark-details>` retains the measurements
+published with that release.
 
-The public guide keeps one reference dataset for a released version. Refresh
-it when a release changes the packing implementation. The 2.1.1 run used
-Debian 13 and CPython 3.13.5 with one worker. The CPU used the
-``powersave`` governor with variable frequency.
+Reproducing the optimization comparison
+=======================================
+
+The measurements used library commits ``efd967c6ecfae1cb7ca136c6c16cdd4eff9ca3ed``
+(baseline) and ``6d3df8b57b65287c3c508f80eeb420b55b6ea81b``
+(candidate). The harness comes from the candidate commit for both runs.
+To reproduce the candidate build, check out
+``69bc6b6ee266dae2d238c1b4f5411de2a30384d2`` on the published branch. It has
+the same Git tree as the measured commit, including the benchmark harness.
+Use fresh directories and run the commands in sequence. Change CPU 6 to
+a CPU permitted on the measurement machine.
+
+.. code-block:: bash
+
+   repo=$(pwd)
+   run=$(mktemp -d)
+   corpus="$repo/doc/_static/benchmark-data/2.1.1/corpus.jsonl.gz"
+   python3 -m benchmark export --library-ref efd967c6ecfae1cb7ca136c6c16cdd4eff9ca3ed \
+       --output-dir "$run/base-src"
+   measure() {
+       taskset -c 6 python3 -m benchmark run --profile publication \
+           --workers 1 --machine-label workstation-01 --corpus "$corpus" --output-dir "$1"
+   }
+   (cd "$run/base-src" && measure "$run/baseline")
+   measure "$run/candidate"
+   python3 -m benchmark compare "$run/baseline" "$run/candidate" --output-dir "$run/comparison"
+
+The :doc:`focused report <small-input-performance>` has the separate
+instructions for the 99 small workloads and their larger-input checks.
+The standard campaign includes seven timing blocks per input on the
+324-case corpus used by the released performance guide.
 
 Running a campaign
 ==================

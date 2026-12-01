@@ -641,12 +641,12 @@ class TestPackOutput(unittest.TestCase):
 
     def test_pack_refinement_stops_at_long_max(self):
         long_max = (1 << (ctypes.sizeof(ctypes.c_long) * 8 - 1)) - 1
-        # The first coarse step reaches the feasible height, triggering a
-        # refinement window whose upper endpoint is LONG_MAX.
+        # The rounded search uses coarse steps even for equal-width strips.
+        # Its first coarse step triggers a refinement window ending at LONG_MAX.
         sizes = [(1, long_max - 18)] + [(1, 1)] * 17
         script = (
-            "import rpack\n"
-            f"print(rpack.pack({sizes!r}, max_width=1, max_height={long_max}))\n"
+            "from rpack._core import _pack_rounded\n"
+            f"print(_pack_rounded({sizes!r}, max_width=1, max_height={long_max}))\n"
         )
         completed = subprocess.run(
             [sys.executable, "-c", script],
