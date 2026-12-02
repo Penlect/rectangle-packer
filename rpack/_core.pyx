@@ -362,12 +362,17 @@ cdef list pack_pair(RectangleSet rset, long max_width, long max_height):
     # A pair must be separated along x or y. Compare the two compact
     # layouts after cancelling max_width_of_pair * max_height_of_pair.
     # Each remaining product is bounded by an individual rectangle's area.
+    cdef Rectangle *rectangles = rset.rectangles
     if rset.sum_width <= max_width:
         if (rset.sum_height > max_height or
                 rset.min_width * rset.max_height <= rset.max_width * rset.min_height):
-            return [(0, 0), (rset.rectangles[0].width, 0)]
+            # Use the height-sorted search's placement order. Keep the
+            # returned coordinates indexed by the original input order.
+            if rectangle_height_cmp(&rectangles[0], &rectangles[1]) > 0:
+                return [(rectangles[1].width, 0), (0, 0)]
+            return [(0, 0), (rectangles[0].width, 0)]
     if rset.sum_height <= max_height:
-        return [(0, 0), (0, rset.rectangles[0].height)]
+        return [(0, 0), (0, rectangles[0].height)]
     raise PackingImpossibleError("Partial result", [(0, 0)])
 
 
@@ -441,12 +446,17 @@ cdef list pack_identical(RectangleSet rset, long max_width, long max_height):
         long count = <long>rset.length  # <= sum_width, already checked
         long max_cols = min(max_width // w, count)
         long max_rows = min(max_height // h, count)
-        long columns = max_cols, cols, waste, i, placed = count
+        long min_cols = 1 + (count - 1) // max_rows
+        long columns = max_cols, cols = max_cols, rows, waste, i, placed = count
         long best_waste = count
-    if 1 + (count - 1) // max_cols > max_rows:
+    if min_cols > max_cols:
         placed = max_cols * max_rows  # strictly less than count
     else:
-        for cols in range(1 + (count - 1) // max_rows, max_cols + 1):
+        while cols >= min_cols:
+            # Visit wider grids first to break ties. At a fixed row count,
+            # only the fewest feasible columns can minimize empty cells.
+            rows = 1 + (count - 1) // cols
+            cols = max(min_cols, 1 + (count - 1) // rows)
             # rows * cols can exceed LONG_MAX. Count empty cells without
             # forming that product.
             waste = cols - 1 - ((count - 1) % cols)
@@ -455,6 +465,7 @@ cdef list pack_identical(RectangleSet rset, long max_width, long max_height):
                 best_waste = waste
                 if waste == 0:
                     break
+            cols -= 1
     output = [((i % columns) * w, (i // columns) * h) for i in range(placed)]
     if placed < count:
         raise PackingImpossibleError("Partial result", output)
@@ -530,10 +541,10 @@ cdef list _pack_impl(sizes, long max_width, long max_height, bint preserve_searc
             return pack_pair(rset, max_width, max_height)
         if rset.min_height == rset.max_height and rset.sum_width <= max_width:
             return pack_strip(rset, True)
-        if rset.min_width == rset.max_width and rset.sum_height <= max_height:
-            return pack_strip(rset, False)
         if rset.min_width == rset.max_width and rset.min_height == rset.max_height:
             return pack_identical(rset, max_width, max_height)
+        if rset.min_width == rset.max_width and rset.sum_height <= max_height:
+            return pack_strip(rset, False)
 
         if n == 3:
             positions = pack_three(rset, max_width, max_height)
