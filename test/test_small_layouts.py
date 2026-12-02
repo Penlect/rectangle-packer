@@ -65,12 +65,24 @@ class TestSmallLayouts(unittest.TestCase):
         self.assertEqual(rpack.bbox_size(sizes, positions), (side + 1, side))
         self.assertIsNone(rpack.overlapping(sizes, positions))
 
+    def test_horizontal_pair_placement_order(self):
+        self.assertEqual(rpack.pack([(20, 10), (30, 10)]), [(30, 0), (0, 0)])
+        self.assertEqual(rpack.pack([(30, 10), (20, 10)]), [(0, 0), (30, 0)])
+
     def test_nonbinding_strip_reaches_full_density(self):
         sizes = [(7, h) for h in (6, 1, 1, 4)]
         for oriented in (sizes, [(h, w) for w, h in sizes]):
             positions = rpack.pack(oriented)
             self.assertEqual(rpack.packing_density(oriented, positions), 1.0)
             self.assertIsNone(rpack.overlapping(oriented, positions))
+
+    def test_identical_rectangles_prefer_a_wider_grid(self):
+        sizes = [(100, 60)] * 8
+        for width, height in ((200, 240), (400, 120)):
+            with self.subTest(max_width=width):
+                positions = rpack.pack(sizes, max_width=width, max_height=480)
+                self.assertEqual(rpack.bbox_size(sizes, positions), (width, height))
+                self.assertIsNone(rpack.overlapping(sizes, positions))
 
     def test_grid_minimizes_empty_cells(self):
         for count in (13, 17, 25):
@@ -86,12 +98,14 @@ class TestSmallLayouts(unittest.TestCase):
                     else:
                         positions = rpack.pack(sizes, width, height)
                         self.assertEqual(len(positions), count)
-                        minimum_cells = min(
-                            c * r for c in range(1, cols + 1)
-                            for r in range(1, rows + 1) if c * r >= count
+                        best_cols, best_rows = min(
+                            ((c, r) for c in range(1, cols + 1)
+                             for r in range(1, rows + 1) if c * r >= count),
+                            key=lambda grid: (grid[0] * grid[1], -grid[0]),
                         )
-                        w, h = rpack.bbox_size(sizes, positions)
-                        self.assertEqual(w * h, 15 * minimum_cells)
+                        self.assertEqual(
+                            rpack.bbox_size(sizes, positions), (3 * best_cols, 5 * best_rows),
+                        )
                     self.assertIsNone(rpack.overlapping(sizes[:len(positions)], positions))
                     self.assertTrue(all(0 <= x <= width - 3 and 0 <= y <= height - 5
                                         for x, y in positions))

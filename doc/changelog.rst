@@ -13,6 +13,9 @@ Unreleased
 
 **Bugfixes:**
 
+* Use the previous height-first placement order for horizontal two-rectangle
+  layouts. For identical rectangles, prefer the wider grid when layouts tie
+  on area, so callers can use width limits to try different aspect ratios.
 * Fix a hang in ``rpack.pack()`` when bounding-box refinement reaches the
   largest height representable by C ``long``.
 * Partial positions in ``PackingImpossibleError("Partial result", positions)``
