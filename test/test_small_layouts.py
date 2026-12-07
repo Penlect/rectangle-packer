@@ -72,6 +72,14 @@ class TestSmallLayouts(unittest.TestCase):
         self.assertEqual(rpack.pack([(20, 10), (30, 10)]), [(30, 0), (0, 0)])
         self.assertEqual(rpack.pack([(30, 10), (20, 10)]), [(0, 0), (30, 0)])
 
+    def test_vertical_pair_placement_order(self):
+        self.assertEqual(rpack.pack([(1, 1), (1, 2)]), [(0, 2), (0, 0)])
+        self.assertEqual(rpack.pack([(1, 2), (1, 1)]), [(0, 0), (0, 2)])
+
+    def test_vertical_pair_breaks_height_tie_by_area(self):
+        self.assertEqual(rpack.pack([(1, 2), (3, 2)], max_width=3), [(0, 2), (0, 0)])
+        self.assertEqual(rpack.pack([(3, 2), (1, 2)], max_width=3), [(0, 0), (0, 2)])
+
     def test_nonbinding_strip_reaches_full_density(self):
         sizes = [(7, h) for h in (6, 1, 1, 4)]
         for oriented in (sizes, [(h, w) for w, h in sizes]):

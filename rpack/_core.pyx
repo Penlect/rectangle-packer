@@ -363,15 +363,17 @@ cdef list pack_pair(RectangleSet rset, long max_width, long max_height):
     # layouts after cancelling max_width_of_pair * max_height_of_pair.
     # Each remaining product is bounded by an individual rectangle's area.
     cdef Rectangle *rectangles = rset.rectangles
+    # Place the height-sorted pair, returning coordinates in input order.
+    cdef bint second_at_origin = rectangle_height_cmp(&rectangles[0], &rectangles[1]) > 0
     if rset.sum_width <= max_width:
         if (rset.sum_height > max_height or
                 rset.min_width * rset.max_height <= rset.max_width * rset.min_height):
-            # Use the height-sorted search's placement order. Keep the
-            # returned coordinates indexed by the original input order.
-            if rectangle_height_cmp(&rectangles[0], &rectangles[1]) > 0:
+            if second_at_origin:
                 return [(rectangles[1].width, 0), (0, 0)]
             return [(0, 0), (rectangles[0].width, 0)]
     if rset.sum_height <= max_height:
+        if second_at_origin:
+            return [(0, rectangles[1].height), (0, 0)]
         return [(0, 0), (0, rectangles[0].height)]
     raise PackingImpossibleError("Partial result", [(0, 0)])
 
