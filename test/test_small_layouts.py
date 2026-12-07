@@ -65,8 +65,10 @@ class TestSmallLayouts(unittest.TestCase):
         self.assertEqual(rpack.bbox_size(sizes, positions), (side + 1, side))
         self.assertIsNone(rpack.overlapping(sizes, positions))
 
-    def test_horizontal_pair_placement_order(self):
+    def test_horizontal_pair_places_taller_rectangle_first(self):
         self.assertEqual(rpack.pack([(30, 10), (20, 12)]), [(20, 0), (0, 0)])
+
+    def test_horizontal_pair_placement_order(self):
         self.assertEqual(rpack.pack([(20, 10), (30, 10)]), [(30, 0), (0, 0)])
         self.assertEqual(rpack.pack([(30, 10), (20, 10)]), [(0, 0), (30, 0)])
 
