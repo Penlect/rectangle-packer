@@ -1,0 +1,134 @@
+{
+  "algorithms": [
+    "default"
+  ],
+  "benchmark_schema_version": 2,
+  "build": {
+    "command": [
+      "<path>",
+      "setup.py",
+      "build_ext",
+      "--force",
+      "--build-lib",
+      "<path>",
+      "--build-temp",
+      "<path>"
+    ],
+    "compiler": {
+      "command": [
+        "x86_64-linux-gnu-gcc"
+      ],
+      "version": "x86_64-linux-gnu-gcc (Debian 14.2.0-19) 14.2.0\nCopyright (C) 2024 Free Software Foundation, Inc.\nThis is free software; see the source for copying conditions.  There is NO\nwarranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE."
+    },
+    "environment": {
+      "ARCHFLAGS": null,
+      "CC": null,
+      "CFLAGS": null,
+      "CPPFLAGS": null,
+      "LDFLAGS": null,
+      "LDSHARED": null
+    },
+    "log_file": "build.log",
+    "log_sha256": "df5fa281a34b22f3bdcb589ee949be4c77d5ffeabd8f8da04e058df5af4d4994",
+    "package_versions": {
+      "Cython": "3.0.11",
+      "setuptools": "78.1.1"
+    }
+  },
+  "build_seconds": 2.3274356110000554,
+  "completed_job_count": 324,
+  "corpus_file": "corpus.jsonl.gz",
+  "corpus_file_sha256": "029d9429785f0f874b3e35cdc2d978b11568a70e5314c2eeba3b964e53c727d3",
+  "corpus_sha256": "85521a70d71fad99adc7f3e968c305a7c0cf30eb07b873e83856d59da8828dff",
+  "cpu_governors": [
+    "powersave"
+  ],
+  "cpu_model": "AMD Ryzen 7 9700X 8-Core Processor",
+  "duration_seconds": 548.919300065,
+  "expected_job_count": 324,
+  "extension_filename": "_core.cpython-313-x86_64-linux-gnu.so",
+  "extension_sha256": "0e2491e7552340d26b7dd382333e0f56dfcbae452856b313dc476494651c3807",
+  "finished_timestamp_utc": "2026-12-11",
+  "job_grid_sha256": "269a3da0694ab3dad3e2ca05d1e8d05f9a5e6e7621276636859de0c2598e0ed4",
+  "job_order_seed": 10099501957170669244,
+  "machine_label": "amd-9700x-01",
+  "max_repeat": 65536,
+  "measurement_mode": "latency",
+  "measurement_seconds": 546.589621868,
+  "outcomes": {
+    "infeasible": 2,
+    "ok": 322
+  },
+  "platform": "Linux-x86_64",
+  "profile": "publication",
+  "publication_privacy_version": 1,
+  "python_version": "3.13.5",
+  "results_compression": "gzip",
+  "results_file": "results.jsonl.gz",
+  "results_sha256": "987d1ad2c9874eeb745662e2dbc41ee6f50cfaca932daa2ad187946489eca623",
+  "results_uncompressed_sha256": "26283b87831959f4d7f3ae6cf214a2a2371bd9da292d96f31d3e1ffcd9ed9328",
+  "rpack_version": "2.1.1",
+  "source": {
+    "files": {
+      ".dockerignore": "43019be339d8c264b92a48ec0f681b782698a51e4d277986f3d5ccb2ba6568d1",
+      "LICENSE.md": "b0b677df712e1cc6c70f0ce5cb1338bfa08f7a6beab760ef51fa5f0f3eca5dd8",
+      "MANIFEST.in": "284c79ffc0bae6f5a9da38b0a0433ebf201296f3149ddd0d12a57eeec1a572d3",
+      "Makefile": "2246c51dbb3c67f72ddb312b9f3f1f8e3d6a6bf7c2a5966e1f5c4de25f3c78b9",
+      "README-pypi.rst": "1cb5979637c519823f2100ea10f53e4a1600257fbcfa2a8f16f7d1339a7092c9",
+      "benchmark/Dockerfile": "217a676ae1afdf046441292c3c4e5817caf411e118a362054dd989070f0b15fc",
+      "benchmark/__init__.py": "50bcdd5d3bc37c97fee4c17b7bf32179f101cd06530be04013431605b87abe32",
+      "benchmark/__main__.py": "3337b7a83f50777d77ecc9dc2b06a6e0994fb04eed012b507064f14e84bdd908",
+      "benchmark/compare.py": "676edc3638b53b2935699d79168f8a7104fefd717d060f701605a69223e6df7b",
+      "benchmark/corpus.py": "1b9e14a01f3c348e5a761abdafa1d418ff77e75972e067bdafed589835921d2c",
+      "benchmark/count_instructions.c": "5af9d06e2cf58b1d1d0cf9ae809789fbf2b4adb2ecf4c53dfa59890fa995fde5",
+      "benchmark/plot.py": "285593bbdd715c97fe7179f768181f17903d658d2be568703eb0514c12a87a39",
+      "benchmark/privacy.py": "d1c8a0432a09ea180204bed39717fa118061a975a12b25777408c3c87cd6d26b",
+      "benchmark/provenance.py": "45dfd0a6bf2d35562cd04cd2ed5b60aef0100b9e26e7dc002637d525d8c97136",
+      "benchmark/publish.py": "758c27bde41782d4079deb1267932f0860c404059693e303a8105a949a833142",
+      "benchmark/report.py": "c8dd5ac8ed2ce4c840b77ad913810fcb489943461efcb6ee77727ad511f0179a",
+      "benchmark/results.py": "ad01358a0a558048608d503d6d84c4ebe32d8dbf916cf6e7ec556bbf63782bec",
+      "benchmark/runner.py": "32f372d565d64fbe481ae38e1a596435abe11d5debe86f9d733a8846b6b9ab9b",
+      "benchmark/small_inputs.py": "374cc15ee22a23e55a48e7ad7627a9adbbb346438b93a48081a268cab832135d",
+      "benchmark/storage.py": "54bbaf7005ff1d40d64eb8f6e5c2804c6e6ceda32ea063966682d5853efad577",
+      "benchmark/suite.py": "d752ffbe17a42ded0088ff913db56f13787c3c6d11e26c34774d59e31a9e0e06",
+      "include/rpackcore.h": "a9e03bb9d34ab7e1bda3e27cc6159ff3478021dc60093952f02a1d86bdc48593",
+      "pyproject.toml": "86a4ecd462ad8a468c74ebfb0fb8e6662ad96d9b0c4e52c5e2fb5a407da7e4a9",
+      "rpack/__init__.py": "94255638fa32ca31d00e8f0afd9d1067cf918044319f6c38d30f22e4976d0840",
+      "rpack/_bigint_fallback.py": "597971d51454f7282214c962275e293fcf084190ca96a97be4fe99338b53254b",
+      "rpack/_core.pxd": "2bd691fb405dca5fc756d93be8d4b25910febe16156d6191af3f775b3b650cae",
+      "rpack/_core.pyx": "fd66b33af3728c2efced0f78f4e2beac06fed510744ab77db4c0e837b0d187f8",
+      "setup.py": "d2b4ff21d343e02fff0b65beff67aeb5d6962ecb90a98fae969a93ac18060694",
+      "src/rpackcore.c": "63a74f610ccb70e478b883b6dd2a7826305d0ab94e10d6f9ff5f235b8946e8a1",
+      "test/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "test/benchmark_fixtures.py": "4a62dfd9d019370869fc3076dc7fde6d85dea605042e25cf19ea44bd06bae42c",
+      "test/test.py": "c28f54386ee084fd81bb957b1e203d2417b78c576f723a3e2e308eb85f1ad9c7",
+      "test/test_benchmark.py": "8dc1d73a02873ca8e1cd7ec28b1a43761e430b954445caeee9634eac70165d8a",
+      "test/test_benchmark_compare.py": "444446bdd5a122b90d2b17688e4cf0b5f6665aa80bb3591910684dace3468846",
+      "test/test_benchmark_privacy.py": "1b7c41d9f8bfb24c3f4ea9948ef0eae95c53f0f8252e8f9a4bfa14c57835fd0d",
+      "test/test_benchmark_runner.py": "bdf0ccc36a368ff38382a22566da64002e6cb8dcc730d7e21a3f28965f4afe6c",
+      "test/test_input_snapshot.py": "e97a5e7a086d2aa0349ca6e23c3101aef9d7d83ae7fb1f40bf691515874f0c00",
+      "test/test_memory.py": "9ced8c61b1e20d84f9102fcc2ee85dbb7610e3a24f6a35025986048f09d9005e",
+      "test/test_pack.py": "c14c5d601992398dc0bba2a03cfbdcac9eb7763c88a6f2a2e5a68e93c3d65a81",
+      "test/test_partial_results.py": "7918243a10185b2f10634c933870246576391d99edc71e9a718a327149ade389",
+      "test/test_small_layouts.py": "2fbd67fa29b780bf76b8d2583775e7b0eb125993cf2ee57eecf279d9195799d2"
+    },
+    "git_dirty": null,
+    "git_revision": null,
+    "harness_git_revision": null,
+    "library_git_revision": null,
+    "library_source_sha256": "1824b5378c09260e85987dfdad560e60c9347f3f100c4e3e0a6522a3b37748c6",
+    "publication_privacy_version": 1,
+    "redacted_harness_files": [],
+    "source_sha256": "cfb558722515a603ea0a4575cae33352a4cfeb929b1f9260ce8fe9fc4f7bbae8"
+  },
+  "source_archive_sha256": "709dca1ef20f7614c18e0e48fd22fa3848fbdb72697b67b7b7a4129dee09802d",
+  "status": "complete",
+  "target_time_ns": 50000000,
+  "timeout_seconds": 600,
+  "timestamp_utc": "2026-12-11",
+  "timing_blocks": 7,
+  "worker_cpus": [
+    6
+  ],
+  "workers": 1
+}

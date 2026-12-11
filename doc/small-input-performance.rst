@@ -1,6 +1,10 @@
 Small-input packing performance
 ===============================
 
+This historical study compared two development revisions,
+``efd967c6ecfa`` and ``6d3df8b57b65``. See the :doc:`performance guide
+<benchmarks>` for the comparison of released 2.1.1 with the 2.2.0 candidate.
+
 Across 99 workloads with fewer than 100 rectangles, one call per workload
 took **621.18 ms on the baseline and 74.22 ms on the reviewed build**. That
 is an **88.1% time reduction** (8.37× speedup). On the 50 held-out workloads
@@ -196,12 +200,18 @@ New regression tests exercise compact layouts, rounded bigint ties,
 scratch-size overflow, cavity updates, and exact height events against
 an exhaustive sweep using the cell implementation.
 
-The :doc:`standard campaign <benchmarks>` replayed all 324 cases in the
-published 2.1.1 corpus and produced 322 complete packings and two matching
-failures.
-Eight complete packings used less area, with reductions from 0.05% to
-1.06%. All eight had fewer than 100 rectangles. The other 314 complete
-packings retained the baseline area. The existing benchmark CLI can replay
+The :doc:`standard campaign <benchmark-6d3df8b57b65>` replayed all 324 jobs
+in the published 2.1.1 corpus and produced 322 complete packings and two
+matching failures. The median speedup across all 324 jobs was
+5.79×. Rejecting an impossible bound on ten rectangles took 589 ns, up
+from 547 ns. Eight complete packings used less area, with reductions
+from 0.05% to 1.06%. All eight had fewer than 100 rectangles. The other
+314 complete packings retained the baseline area.
+
+The :download:`paired results <_static/benchmark-data/6d3df8b57b65/comparison/paired-results.jsonl>`,
+:download:`baseline blocks <_static/benchmark-data/6d3df8b57b65/baseline/results.jsonl.gz>`
+and :download:`revision record <_static/benchmark-data/6d3df8b57b65/revisions.json>`
+belong to this study. The existing benchmark CLI can replay
 that frozen input file with its ``run --corpus`` option.
 
 In additional seeded differential checks, all 1,053 complete results among
@@ -267,9 +277,9 @@ rectangles and constraints. The :download:`development CSV
 <_static/benchmark-data/6d3df8b57b65/focused/development.csv>` records the
 first study. The reviewed comparison used the two clean extensions built
 by the standard campaign. To reuse those builds, follow
-:doc:`benchmark-methodology` and retain its ``$run`` directory. From the
-clean checkout at ``69bc6b6ee266``, run the following in sequence on the
-same CPU.
+:ref:`original-optimization-reproduction` and retain its ``$run`` directory.
+From the clean checkout at ``69bc6b6ee266``, run the following in sequence
+on the same CPU.
 
 .. code-block:: bash
 

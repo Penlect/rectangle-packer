@@ -1,0 +1,39 @@
+{
+  "baseline": {
+    "extension_sha256": "0e2491e7552340d26b7dd382333e0f56dfcbae452856b313dc476494651c3807",
+    "git_commit": "fe557eb135693e878fd9c735aa7e91a9fbd9a5b8",
+    "library_source_sha256": "1824b5378c09260e85987dfdad560e60c9347f3f100c4e3e0a6522a3b37748c6"
+  },
+  "candidate": {
+    "extension_sha256": "99b9e97fb076e1e6d4d12bc7ffec5b16bca206c3cff7c4ca179bfccc4d3427b9",
+    "git_commit": "f385fcd8fc52db287adcb2bcc8f900196793b49f",
+    "library_source_sha256": "3cc6fbab6d8a28b74cb7a67a82b31d351f87025474d2c7c1c49574ee2bfbd160"
+  },
+  "focused_corpus_file_sha256": "8120e63bc347d845d29d990b4f831134fa84aefdd843796427ff4fb6d5102ed8",
+  "focused_csv_sha256": "60e3af92e68f028307dd1df35e7925465292c547c5827b95b533b45872f45667",
+  "focused_passes": {
+    "A1": {
+      "build": "baseline",
+      "file_sha256": "3aa99d197eaacff36cb787b0bb231b11f3cd84a217af0904720419dab4ceba72",
+      "order_seed": 421
+    },
+    "A2": {
+      "build": "baseline",
+      "file_sha256": "7cff158f2591681a7c08c20a2f6d71df502ab0879a77f3ee48641a2619a9ca00",
+      "order_seed": 991
+    },
+    "B1": {
+      "build": "candidate",
+      "file_sha256": "c592c7fa0cc9d6eb478f645c07ffc0fc68a4017bf847d6cb5ba74260531fd567",
+      "order_seed": 421
+    },
+    "B2": {
+      "build": "candidate",
+      "file_sha256": "bb536f7ea4514516c417d245b47bfec9869bd7d6f16454ebfbc4af36176c17f1",
+      "order_seed": 991
+    }
+  },
+  "harness_git_commit": "f385fcd8fc52db287adcb2bcc8f900196793b49f",
+  "standard_corpus_sha256": "85521a70d71fad99adc7f3e968c305a7c0cf30eb07b873e83856d59da8828dff",
+  "width_check_file_sha256": "68edbc6dad18630a8adaed16876e1f29bd70f0a14840ed42a8c20b07e04de7c8"
+}

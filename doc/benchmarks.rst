@@ -2,70 +2,143 @@
 Performance and limitations
 ===========================
 
-For 99 workloads with fewer than 100 rectangles, one warm call per
-workload totaled **621.18 ms** at baseline revision ``efd967c`` and
-**74.22 ms** at revision ``6d3df8b57b65`` on an AMD Ryzen 7 9700X.
-Execution time fell by **88.1%** (8.37× speedup).
-On the 50 held-out workloads, the speedup was **8.53×**.
-Of the 99 small workloads, 92 met the 20% target individually. The two
-slower cases took an extra 42–46 ns to reject an impossible width.
-All 95 successful small workloads retained their baseline enclosing area.
-The :download:`focused per-case measurements <_static/benchmark-data/6d3df8b57b65/small-inputs.csv>`
-include the held-out cases, shape constraints and larger-input checks.
+Upgrading from 2.1.1 to the 2.2.0 candidate
+===========================================
 
-Representative results
-======================
+On an AMD Ryzen 7 9700X, one warm call to ``rpack.pack()`` for each of
+99 inputs with fewer than 100 rectangles took **622.16 ms** on 2.1.1
+and **73.63 ms** on the 2.2.0 candidate. That is **88.2% less time**
+or an **8.45× speedup** for this mix of inputs. The **median per-case
+speedup was 4.21×**. The candidate ran faster on 97 of the 99 inputs.
+Both slower calls rejected impossible width limits.
 
-The standard campaign used the same frozen inputs on both revisions.
-Each input contributes its median warm-call time over 7 timed
-blocks. Each row gives the median latency for successful inputs in that
-group, the median paired speedup (baseline time divided by measured-revision
-time on each input), and median density at the measured revision.
+Speedup here means **2.1.1 time divided by candidate time**. The ratio
+of sums gives more weight to expensive calls. The median of the individual
+speedups gives every case equal weight. Each time in the sums is the
+median of ten block times per call, measured over two passes per build.
+The first row combines the tuning and held-out sets.
 
-.. csv-table::
-   :header: "Rectangles","Family","Input pairs","Baseline","6d3df8b57b65","Speedup","Density"
+.. csv-table:: Focused comparison, including expected failures
+   :header: "Workloads", "Cases", "2.1.1 sum (ms)", "Candidate sum (ms)", "Ratio of sums", "Median speedup"
    :class: benchmark-table
 
-   40,Area/aspect mixture,8,20.1 µs,7.76 µs,2.29×,82.55%
-   40,Log-uniform sides,8,133 µs,25.3 µs,4.65×,69.99%
-   40,Uniform sides,8,12.8 ms,1.38 ms,9.86×,93.73%
-   80,Area/aspect mixture,8,456 µs,60.3 µs,7.76×,93.25%
-   80,Log-uniform sides,8,3.99 ms,671 µs,6.40×,92.99%
-   80,Uniform sides,8,128 ms,16.8 ms,7.45×,95.14%
-   200,Area/aspect mixture,8,36.6 ms,5.26 ms,6.75×,96.09%
-   200,Log-uniform sides,8,275 ms,38 ms,7.42×,97.86%
-   200,Uniform sides,8,3.52 s,181 ms,19.70×,96.20%
+   Under 100 rectangles,99,622.16,73.63,8.45×,4.21×
+   Tuning,49,286.28,34.58,8.28×,4.46×
+   Held out,50,335.88,39.05,8.60×,4.17×
+   Larger (100–320),15,1906.50,403.91,4.72×,4.13×
+
+All 95 successful small cases and all 15 larger cases retained their
+enclosing width and height. Both builds rejected the same four infeasible
+small cases. The tuning and held-out sets each had one empty prefix and
+one four-rectangle prefix. All four passes completed.
+
+Standard comparison
+===================
+
+Both builds ran the same **324 jobs on 323 distinct inputs** from the
+2.1.1 corpus. The square and fixed-perimeter sequences both start with
+a single 1 × 1 square. Combining those two timing ratios by their median
+gives each distinct input one vote. The median speedup was **5.84×**.
+The comparison files store the inverse runtime ratio, candidate time
+divided by baseline time, so values above one indicate slower calls.
+
+Both builds returned **322 valid complete packings** and **two expected
+failures**, with **no timeouts**. Nine jobs used less enclosing area
+(0.05% to 2.78% less), including a four-rectangle case that went from
+36 to 35 square units. The other 313 successful jobs kept the same area.
+No area increased. The two failures returned prefixes of zero and four
+rectangles on both builds.
+
+We compared integer width × height and replayed both corpora to check
+bounds and non-overlap, including partial positions paired with the
+corresponding input prefix. Coordinates changed on 17 standard jobs and
+nine focused cases, including exact grids whose dimensions stayed the
+same. Equal area alone guarantees neither the coordinates nor the shape
+of a box. Specify width and height limits when they matter to your
+application.
+
+How input shape affects latency
+-------------------------------
+
+Each row summarizes eight distinct inputs. The time columns give the
+median of eight warm-call latencies, each based on seven timing blocks.
+Speedup is the median of the eight paired speedups. Density is the median
+fraction of the candidate's enclosing box covered by rectangles.
+
+.. csv-table::
+   :header: "Rectangles","Family","2.1.1","Candidate","Speedup","Density"
+   :class: benchmark-table
+
+   40,Area/aspect mixture,20.9 µs,7.85 µs,2.26×,82.55%
+   40,Log-uniform sides,134 µs,25.2 µs,4.82×,69.99%
+   40,Uniform sides,12.9 ms,1.38 ms,9.88×,93.73%
+   80,Area/aspect mixture,458 µs,60.8 µs,8.06×,93.25%
+   80,Log-uniform sides,3.99 ms,672 µs,6.64×,92.99%
+   80,Uniform sides,128 ms,16.8 ms,7.54×,95.14%
+   200,Area/aspect mixture,36.5 ms,5.28 ms,6.79×,96.09%
+   200,Log-uniform sides,275 ms,37.8 ms,7.39×,97.86%
+   200,Uniform sides,3.53 s,178 ms,19.88×,96.20%
 
 Uniform and log-uniform families sample each side from 1 to 1,000.
-The area/aspect mixture samples areas and aspect ratios. Density is the
-fraction of the enclosing box covered by the rectangles.
+The area/aspect mixture samples areas and aspect ratios. At 200 rectangles
+the mixture and uniform inputs both filled about 96% of the box, yet
+the candidate took 5.28 ms for the mixture and 178 ms for uniform sides.
 
-.. figure:: _static/benchmark-data/6d3df8b57b65/candidate/benchmark_random_overview.svg
-   :alt: Median packing time and density across rectangle counts for three input families.
+.. figure:: _static/benchmark-data/2.2.0/candidate/benchmark_random_overview.svg
+   :alt: Median candidate time and density by rectangle count for three input families.
    :align: center
 
-   Measurements for revision ``6d3df8b57b65``. The bands show the spread
-   from the 10th to the 90th percentile across the measured inputs.
+   The bands span the 10th to 90th percentiles across inputs. The
+   :doc:`candidate report <benchmark-2.2.0>` also covers coordinate
+   scaling, structured inputs, thin rectangles and constrained packings.
 
-Quality and variation
-=====================
+Slower calls
+============
 
-Both revisions produced 322 valid packings and rejected the same two
-infeasible inputs. Eight successful packings used a smaller enclosing
-area and the other 314 retained their area. The median speedup across
-all 324 inputs was 5.79×. One call was slower. Rejecting an impossible
-bound on ten rectangles took 589 ns, up from 547 ns (7.6%).
+The candidate was slower on three inputs across the two campaigns. Each
+failed before the placement search because a rectangle was wider than
+the allowed box. The candidate takes a tuple snapshot of the input list
+before checking bounds. This adds work on this path, though these timings
+cannot isolate its cost.
 
-The random count sweep covers eight inputs per family and rectangle
-count. It measures warm-call latency on one CPU. Shape distribution
-matters even at a fixed count. For 80 rectangles the optimized build
-took a median of 60.3 µs for the area/aspect mixture and 16.8 ms for
-uniform sides.
+.. csv-table:: Time to reject an impossible width
+   :header: "Campaign", "Rectangles", "Width limit", "2.1.1", "Candidate", "Increase"
+   :class: benchmark-table
 
-The other measured-revision figures cover the
-:download:`dimension-scale sweep <_static/benchmark-data/6d3df8b57b65/candidate/benchmark_scale_sweep.svg>`,
-:download:`structured inputs <_static/benchmark-data/6d3df8b57b65/candidate/benchmark_structured_inputs.svg>`
-and :download:`thin-rectangle stress case <_static/benchmark-data/6d3df8b57b65/candidate/benchmark_thin_pathology.svg>`.
+   Standard,10,31,526 ns,592 ns,12.6%
+   Tuning,72,4,912 ns,1004 ns,10.1%
+   Held out,85,4,986 ns,1084 ns,10.0%
+
+A separate :download:`four-pass check <_static/benchmark-data/2.2.0/width-check.jsonl.gz>`
+repeated just these inputs. The 72- and 85-rectangle cases were slower
+in both pairs. For ten rectangles the baseline varied enough to reverse
+the result between pairs. The original measurements above include every
+case and exclude this follow-up.
+
+.. csv-table:: Follow-up medians in nanoseconds per call, in run order
+   :header: "Rectangles", "2.1.1 (A1)", "Candidate (B1)", "Candidate (B2)", "2.1.1 (A2)"
+   :class: benchmark-table
+
+   10,670,605,607,534
+   72,924,1039,1019,923
+   85,999,1113,1124,999
+
+Measurement conditions
+======================
+
+These results compare the 2.1.1 release ``fe557eb13569`` with candidate
+``f385fcd8fc52`` on 11 December 2026. One worker ran at a time on logical
+CPU 6, with no benchmark on its SMT sibling, CPU 14. Debian 13 used
+CPython 3.13.5, Cython 3.0.11 and GCC 14.2.0 with the distribution's
+``-O2`` flags and no architecture-specific options. Frequency scaling
+and boost stayed enabled with ``amd-pstate-epp``, the ``powersave``
+governor and ``balance_performance`` preference.
+
+These synthetic workloads measure warm calls on one machine. Input
+distribution, CPU frequency, background activity and toolchain differences
+can all change the results. The standard and focused suites use different
+cases and timing settings. See :doc:`benchmark-methodology` to reproduce
+each comparison.
 
 Try your own rectangle sizes
 ============================
@@ -98,25 +171,35 @@ fast calls, use the calibrated runner in :doc:`benchmark-methodology`.
 Data and earlier measurements
 =============================
 
-The standard campaign publishes the :download:`paired results <_static/benchmark-data/6d3df8b57b65/comparison/paired-results.jsonl>`,
-:download:`baseline timing blocks <_static/benchmark-data/6d3df8b57b65/baseline/results.jsonl.gz>`,
-:download:`measured-revision timing blocks <_static/benchmark-data/6d3df8b57b65/candidate/results.jsonl.gz>`
-and :download:`frozen inputs <_static/benchmark-data/6d3df8b57b65/candidate/corpus.jsonl.gz>`.
-The :download:`revision record <_static/benchmark-data/6d3df8b57b65/revisions.json>` maps the archived
-library source and native binary fingerprints to their Git commits.
-The :doc:`small-input-performance` report describes the optimization experiments.
+The :download:`revision record <_static/benchmark-data/2.2.0/revisions.json>`
+maps commits to library and binary fingerprints and identifies the
+datasets and timing files.
 
-.. figure:: _static/img/packing_examples_2_1_1.svg
-   :alt: Two 200-rectangle packings from the 2.1.1 release, showing their bounding boxes and unoccupied space.
+* **Focused comparison** — :download:`per-case CSV <_static/benchmark-data/2.2.0/small-inputs.csv>`,
+  :download:`inputs <_static/benchmark-data/2.2.0/focused/corpus.jsonl.gz>`
+  and raw blocks in order
+  :download:`A1 <_static/benchmark-data/2.2.0/focused/A1.jsonl.gz>`,
+  :download:`B1 <_static/benchmark-data/2.2.0/focused/B1.jsonl.gz>`,
+  :download:`B2 <_static/benchmark-data/2.2.0/focused/B2.jsonl.gz>`,
+  :download:`A2 <_static/benchmark-data/2.2.0/focused/A2.jsonl.gz>`.
+* **Standard comparison** — :download:`paired results <_static/benchmark-data/2.2.0/comparison/paired-results.jsonl>`,
+  :download:`summary <_static/benchmark-data/2.2.0/comparison/comparison.json>`,
+  :download:`inputs <_static/benchmark-data/2.2.0/candidate/corpus.jsonl.gz>`,
+  :download:`2.1.1 blocks <_static/benchmark-data/2.2.0/baseline/results.jsonl.gz>`,
+  :download:`candidate blocks <_static/benchmark-data/2.2.0/candidate/results.jsonl.gz>`
+  and the :download:`2.1.1 build manifest <_static/benchmark-data/2.2.0/baseline/manifest.json>`.
+  The :doc:`candidate report <benchmark-2.2.0>` includes its build manifest and figures.
 
-   Historical examples from the 2.1.1 release. Each diagram shows one
-   measured input at its own scale. The full :doc:`2.1.1 release report
-   <benchmark-details>` includes the corresponding release measurements.
+The :doc:`original optimization study <small-input-performance>` compared
+two development revisions, ``efd967c6ecfa`` and ``6d3df8b57b65``. The
+:doc:`2.1.1 release overview <performance-2.1.1>` shows the original
+measurements and example packings from that release.
 
 .. toctree::
    :maxdepth: 1
 
-   Reviewed commit 6d3df8b57b65 <benchmark-6d3df8b57b65>
+   2.2.0 candidate measurements <benchmark-2.2.0>
+   Development revision 6d3df8b57b65 <benchmark-6d3df8b57b65>
    2.1.1 release overview <performance-2.1.1>
    2.1.1 release measurements <benchmark-details>
    benchmark-methodology
