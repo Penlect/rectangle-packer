@@ -61,11 +61,10 @@ Basic usage
     >>> positions
     [(0, 0), (58, 0), (289, 0), (289, 113)]
 
-The output positions are the lower-left corner coordinates of each
-input rectangle.
-
-These positions yield a packing with no overlaps and an enclosing area
-that is as small as possible (best effort).
+Each position gives the lower-left corner of the corresponding input
+rectangle. The packer aims to minimize the enclosing area without overlap.
+Exact positions and box dimensions can change between versions, even when
+the area stays the same.
 
 ``rpack.pack`` also accepts optional ``max_width`` and ``max_height``
 arguments if the packing must fit inside a specific bounding box.  When
@@ -73,11 +72,13 @@ the constraint cannot be satisfied a :py:exc:`rpack.PackingImpossibleError`
 is raised.  For example, the following call forces all rectangles to fit
 within a width of ``300``::
 
-    >>> rpack.pack(sizes, max_width=300)
-    [(0, 0), (58, 0), (289, 0), (289, 113)]
+    >>> positions = rpack.pack(sizes, max_width=300)
+    >>> rpack.bbox_size(sizes, positions)
+    (289, 289)
 
-If the width constraint is too small, ``PackingImpossibleError`` is
-raised.
+If the error is ``PackingImpossibleError("Partial result", positions)``,
+the returned positions correspond to ``sizes[:len(positions)]``. This prefix
+can be empty.
 
 .. note::
 

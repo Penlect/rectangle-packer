@@ -2,16 +2,26 @@
 Changelog
 =========
 
-Unreleased
-==========
+Version 2.2.0 (unreleased)
+==========================
 
-**Python compatibility**
+**Performance**
 
-* The next feature release requires Python 3.11 or later. Python 3.9 and 3.10
-  have both reached end of life. The 2.1 series, most recently 2.1.1, is the
-  last to support them.
+* ``rpack.pack()`` now computes layouts directly for common cases such as
+  pairs, triples and grids of identical rectangles. The general search
+  tracks occupied edges and gaps in vertical strips. For fewer than 100
+  rectangles, it can skip directly to heights where a placement can change.
+  See the :doc:`performance guide <benchmarks>` for measurements and examples.
 
-**Bugfixes:**
+**Upgrading**
+
+* Python 3.11 or later is required. Users of Python 3.9 and 3.10 can
+  continue to install the 2.1 series with ``rectangle-packer<2.2``.
+* Positions still follow input order. Exact coordinates and the shape of
+  the enclosing box can change even when its area stays the same. Use
+  ``max_width`` and ``max_height`` to specify limits your application needs.
+
+**Bugfixes**
 
 * Use the previous height-first placement order for two-rectangle layouts.
   For identical rectangles, prefer the wider grid when layouts tie
@@ -37,13 +47,19 @@ Unreleased
   reports an inaccurate length or is mutated while its rectangles are unpacked.
   Input order and ordinary iterable support are preserved.
 
-**Added:**
+**Benchmarking**
 
-* The :doc:`performance guide <benchmarks>` shows how rectangle shape affects
-  runtime and includes an example for timing your own inputs.
 * Contributors can reproduce the published measurements and compare releases
   on identical inputs with ``python3 -m benchmark``. See the
   :doc:`benchmark-methodology` for commands and datasets.
+
+**Packaging**
+
+* Include the benchmark test fixtures in the source distribution. CI now
+  runs the tests shipped in the archive against the installed package on
+  Python 3.11.
+* Update cibuildwheel to 4.4.0, setup-python to 7.1.0 and the PyPI
+  publishing action to 1.14.3.
 
 Version 2.1.1 (2026-10-13)
 ==========================

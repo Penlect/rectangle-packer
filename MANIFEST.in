@@ -1,4 +1,3 @@
-include requirements*.txt
 prune doc
 include include/*.h
 include rpack/*.pyx
@@ -7,4 +6,5 @@ include LICENSE.md
 include README-pypi.rst
 include misc/*.py
 include benchmark/count_instructions.c
+include test/*.py
 include Makefile
