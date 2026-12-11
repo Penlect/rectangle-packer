@@ -2,15 +2,122 @@
 Benchmark methodology
 =====================
 
-The :doc:`performance guide <benchmarks>` compares the reviewed optimization
-to the original library on the same frozen inputs. The
-:doc:`2.1.1 release report <benchmark-details>` retains the measurements
-published with that release.
+The :doc:`performance guide <benchmarks>` compares the 2.1.1 release with
+the 2.2.0 candidate. Both libraries ran under the candidate's harness.
+The :doc:`2.1.1 release report <benchmark-details>` and the
+:doc:`original optimization study <small-input-performance>` describe
+earlier measurements.
 
-Reproducing the optimization comparison
-=======================================
+Reproducing the upgrade comparison
+==================================
 
-The measurements used library commits ``efd967c6ecfae1cb7ca136c6c16cdd4eff9ca3ed``
+Use a fresh clone with the Debian dependencies listed below. Run the
+commands in order in one Bash shell. Choose an idle physical core, check
+the allowed CPU list and leave its SMT sibling idle. Keep the same CPU,
+toolchain and power settings for both campaigns. The reference machine
+used CPUs 6 and 14 as siblings, with all timings pinned to 6.
+
+.. code-block:: bash
+
+   set -euo pipefail
+   git fetch origin master --tags
+   base=fe557eb135693e878fd9c735aa7e91a9fbd9a5b8
+   candidate=f385fcd8fc52db287adcb2bcc8f900196793b49f
+   test "$(git rev-parse '2.1.1^{commit}')" = "$base"
+   git switch --detach "$candidate"
+   test -z "$(git status --porcelain)"
+   repo=$(pwd)
+   run=$(mktemp -d)
+   cpu=6
+   taskset -pc $$
+   cat /sys/devices/system/cpu/cpu$cpu/topology/thread_siblings_list
+   corpus="$repo/doc/_static/benchmark-data/2.1.1/corpus.jsonl.gz"
+   python3 -m benchmark export --library-ref "$base" --output-dir "$run/base-src"
+   python3 -m benchmark export --output-dir "$run/next-src"
+
+Before timing, check each export's ``benchmark-source.json``. Expect
+``git_dirty`` to be false and ``harness_git_revision`` to equal the candidate
+SHA in both. Match ``library_git_revision`` and ``library_source_sha256``
+against the :download:`revision record <_static/benchmark-data/2.2.0/revisions.json>`.
+Check those fields again in each private run manifest. Public manifests
+retain content fingerprints and omit Git metadata.
+
+Check both frozen datasets. The explicit corpus selects the 324 jobs
+used for 2.1.1. Generating new inputs with the publication profile would
+give a different suite.
+
+.. code-block:: bash
+
+   python3 - <<'PY'
+   from benchmark import corpus, small_inputs
+   from pathlib import Path
+   import gzip, json
+   d = Path("doc/_static/benchmark-data")
+   cases = corpus.load_cases(d / "2.1.1/corpus.jsonl.gz")
+   assert len(cases) == 324
+   assert corpus.corpus_digest(cases) == "85521a70d71fad99adc7f3e968c305a7c0cf30eb07b873e83856d59da8828dff"
+   with gzip.open(d / "6d3df8b57b65/focused/corpus.jsonl.gz") as stream:
+       frozen = [json.loads(line) for line in stream]
+   generated = [dict(split=s, **c) for s in ("tune", "held", "large", "boundary")
+                for c in small_inputs.workloads(s)]
+   assert len(frozen) == 114 and frozen == generated
+   PY
+
+Measure the release first, then the candidate. Keep environment matching
+enabled. Each job has a 600-second deadline and seven timed blocks with
+a 50 ms target. The machine label should be a public alias for your host.
+
+.. code-block:: bash
+
+   measure() {
+       taskset -c "$cpu" python3 -m benchmark run --profile publication \
+           --workers 1 --machine-label workstation-01 --corpus "$corpus" --output-dir "$1"
+   }
+   (cd "$run/base-src" && measure "$run/baseline")
+   (cd "$run/next-src" && measure "$run/candidate")
+   python3 -m benchmark compare "$run/baseline" "$run/candidate" \
+       --output-dir "$run/private-comparison"
+
+Reuse the two runtime directories for the focused comparison. Run each
+pass in a fresh process. The two pairs use matching shuffle seeds with
+the build order reversed in the second pair.
+
+.. code-block:: bash
+
+   focus() {
+       taskset -c "$cpu" python3 -m benchmark.small_inputs \
+           "$run/$1/runtime" "$run/$2.jsonl" --order-seed "$3" --blocks 5 --block-ms 8
+   }
+   focus baseline A1 421
+   focus candidate B1 421
+   focus candidate B2 991
+   focus baseline A2 991
+   python3 -m benchmark.small_inputs compare \
+       --baseline "$run/A1.jsonl" "$run/A2.jsonl" \
+       --candidate "$run/B1.jsonl" "$run/B2.jsonl" --output "$run/small-inputs.csv"
+
+For each focused case and build, divide each block's nanoseconds by its
+repeat count and take the median across all ten blocks. The CSV calls the
+candidate ``final``. Divide the sum of baseline medians by the sum of
+candidate medians to measure the speedup for one call per case. For the
+median case speedup, divide within each pair first and then take the
+median. The standard comparison stores the inverse ratio and groups
+repeated inputs by their exact input digest.
+
+The separate width check repeated only the three slower cases after both
+campaigns. Each fresh process used the same CPU and runtime as above,
+in A1, B1, B2, A2 order. Within each pass, the runner measured
+``bounded_impossible`` from the standard corpus followed by
+``impossible_width`` from the tuning and held-out splits, in that order.
+Each call to ``runner._measure_case(case, 50000000, 65536, 7)`` produced
+seven blocks with a 50 ms target. The guide reports each pass separately.
+
+.. _original-optimization-reproduction:
+
+Reproducing the original optimization study
+===========================================
+
+This historical comparison used two development commits, ``efd967c6ecfae1cb7ca136c6c16cdd4eff9ca3ed``
 (baseline) and ``6d3df8b57b65287c3c508f80eeb420b55b6ea81b``
 (candidate). The harness comes from the candidate commit for both runs.
 To reproduce the candidate build, check out
@@ -37,7 +144,7 @@ a CPU permitted on the measurement machine.
 The :doc:`focused report <small-input-performance>` has the separate
 instructions for the 99 small workloads and their larger-input checks.
 The standard campaign includes seven timing blocks per input on the
-324-case corpus used by the released performance guide.
+324-job corpus used by the released performance guide.
 
 Running a campaign
 ==================
