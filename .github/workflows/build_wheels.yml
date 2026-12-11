@@ -36,7 +36,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Build wheels
-        uses: pypa/cibuildwheel@b3395e271a35f73dad77f21802abe9b986dfe299 # v4.3.1
+        uses: pypa/cibuildwheel@c00fd09edf27d24e38c7ca523f71e198115bee93 # v4.4.0
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -72,7 +72,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.11"
 
@@ -81,12 +81,16 @@ jobs:
           name: cibw-sdist
           path: ${{ runner.temp }}/sdist
 
-      - name: Install the source archive and run packing tests
+      - name: Install the source archive and run its test suite
         working-directory: ${{ runner.temp }}
         run: |
           python -m venv sdist-venv
           sdist-venv/bin/python -m pip install sdist/*.tar.gz
-          sdist-venv/bin/python -m unittest discover -v -s "$GITHUB_WORKSPACE/test" -p test_pack.py
+          # Run outside the unpacked tree so imports use the installed extension.
+          mkdir unpacked
+          tar -xzf sdist/*.tar.gz --strip-components=1 -C unpacked
+          diff -r "$GITHUB_WORKSPACE/test" unpacked/test
+          sdist-venv/bin/python -m unittest discover -v -s unpacked/test
 
   upload_all:
     needs: [build_wheels, test_sdist]
@@ -99,7 +103,7 @@ jobs:
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-    - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
       with:
         python-version: "3.x"
 
@@ -132,6 +136,6 @@ jobs:
         path: dist
         merge-multiple: true
 
-    - uses: pypa/gh-action-pypi-publish@dc37677b2e1c63e2034f94d8a5b11f265b73ba33 # v1.14.2
+    - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
       with:
         skip-existing: true
