@@ -290,7 +290,7 @@ typedef struct {
 /* The count excludes the extra grid slot. This tuning is independent
    of the height-event policy. */
 #define PREALLOCATE_THROUGH 224
-#define STARTER_GAPS 12
+#define STARTER_GAPS 24
 
 typedef struct strip {
     long left, skyline;
