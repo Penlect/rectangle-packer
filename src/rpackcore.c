@@ -287,10 +287,11 @@ typedef struct {
    placement events can be costly. Grid size includes one extra slot. */
 #define EXACT_EVENT_GRID_LIMIT 100
 
-/* The count excludes the extra grid slot. This tuning is independent
-   of the height-event policy. */
-#define PREALLOCATE_THROUGH 224
-#define STARTER_GAPS 24
+/* The count excludes the extra grid slot. Keep the single allocation
+   for small inputs. With the shorter sampled searches most large grids
+   use very few holes per strip. Buffers grow geometrically as needed. */
+#define PREALLOCATE_THROUGH 99
+#define STARTER_GAPS 3
 
 typedef struct strip {
     long left, skyline;
@@ -1548,8 +1549,9 @@ static void test_strip_storage(void)
     /* A narrow pillar followed by a full-width bridge leaves a gap in
        the rest of the box. Split that strip repeatedly while filling its
        gaps, forcing copies larger than the initial pooled buffer. */
-    enum { layers = 25, width = 8, count = (width + 1) * layers };
+    enum { layers = 10, width = 9, count = (width + 1) * layers };
     Rectangle rects[count] = {{0}};
+    assert(count == PREALLOCATE_THROUGH + 1);
     for (int i = 0; i < layers; ++i) {
         rects[2 * i] = (Rectangle){.width = 1, .height = 3};
         rects[2 * i + 1] = (Rectangle){.width = width, .height = 1};
@@ -1557,7 +1559,7 @@ static void test_strip_storage(void)
     for (int i = 2 * layers; i < count; ++i)
         rects[i] = (Rectangle){.width = 1, .height = 3};
 
-    for (size_t n = 223; n <= count; ++n) {
+    for (size_t n = count - 2; n <= count; ++n) {
         Grid *grid = packing_grid_alloc(n + 1, width, 4 * layers);
         assert(grid);
         Strip *cols = grid->strips;

@@ -212,8 +212,8 @@ records its left edge, the highest occupied edge (its skyline), and the
 free intervals below that edge. Caching the largest such interval lets
 the search rule out all enclosed holes with one comparison.
 
-For up to 224 rectangles, the grid reserves enough intervals for every
-strip at allocation time. Larger grids start with 24 intervals per strip
+For up to 99 rectangles, the grid reserves enough intervals for every
+strip at allocation time. Larger grids start with three intervals per strip
 in a shared block. A strip that needs more space moves to a separate
 buffer, doubling its capacity as needed. When a strip splits, the new
 strip copies the inherited intervals into its own buffer. The grid
