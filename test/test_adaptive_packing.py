@@ -99,6 +99,13 @@ class TestAdaptivePacking(unittest.TestCase):
                  for _ in range(256)]
         self.assertGreater(self.check_layout(sizes, 8192, 8192), 0.967)
 
+    def test_repeated_sizes_can_benefit_from_finer_steps(self):
+        rng = random.Random(32781)
+        catalog = [(rng.randint(12, 160), rng.randint(8, 128))
+                   for _ in range(24)]
+        sizes = [rng.choice(catalog) for _ in range(256)]
+        self.assertGreater(self.check_layout(sizes), 0.987)
+
     def test_too_many_wide_pieces(self):
         # There is enough area, but two six-wide pieces cannot share
         # a row. The original transposed replay fits 130 of them.

@@ -1132,8 +1132,11 @@ static int many_repeats(const Rectangle *sizes, size_t count)
 static long sample_divisions(size_t count, int by_width, int repeated,
                              long low, long high)
 {
-    size_t scale = repeated ? 1024 : 256;
-    long divisions = repeated ? 384 : 192;
+    /* A small catalog can have isolated good heights at multiples
+       of a common side. Sample it more finely, then taper the number
+       of probes as the catalog grows. */
+    size_t scale = repeated ? 512 : 256;
+    long divisions = repeated ? 768 : 192;
     if (!by_width)
         divisions /= 2;
     if (count > scale)
@@ -1170,7 +1173,7 @@ long grid_search_sampled(Grid *grid, const Rectangle *sizes,
     if (best.area < LONG_MAX) {
         if (!by_width && (low / bbr->min_height >= 4 || count > 4096))
             return -1;
-        long factor = by_width ? 32 : 8;
+        long factor = by_width ? 32 : (repeated ? 16 : 8);
         /* With at most half a percentage point to gain, a short
            sweep usually suffices. Keep the finer search for tight
            bounds and for repeated pieces, which are cheap to place. */
