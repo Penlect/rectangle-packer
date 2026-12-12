@@ -343,7 +343,7 @@ cdef class Grid:
 
     cdef (long, long) search_bbox(
             self, RectangleSet rset, BBoxRestrictions *bbr,
-            bint sampled, bint by_width):
+            bint sampled, bint by_width, long slack):
         cdef long status
         if self.cgrid.size - 1 != rset.length:
             raise PackingImpossibleError(
@@ -357,7 +357,8 @@ cdef class Grid:
         assert bbr.min_height == rset.max_height
         with nogil:
             if sampled:
-                status = grid_search_sampled(self.cgrid, rset.rectangles, bbr, by_width)
+                status = grid_search_sampled(self.cgrid, rset.rectangles,
+                                             bbr, by_width, slack)
             else:
                 status = grid_search_bbox(self.cgrid, rset.rectangles, bbr)
         if status == GRID_SEARCH_NO_MEMORY:
@@ -560,6 +561,7 @@ cdef list _pack_impl(sizes, long max_width, long max_height, bint preserve_searc
     cdef:
         long area = LONG_MAX
         long w = 0, h = 0, best_w = 0, best_h = 0
+        long slack = 0
         int axis, order
         bint same_order, symmetric
         bint use_skyline = False, sampled = False, many_layers
@@ -613,6 +615,11 @@ cdef list _pack_impl(sizes, long max_width, long max_height, bint preserve_searc
         # when one or two large pieces dominate the enclosing box.
         many_layers = n >= 100 and rset.area // rset.max_width // rset.max_height >= 2
         sampled = n >= 256 and (many_layers or n >= 1024)
+        # With small integer dimensions there are few box areas close
+        # to a perfect fit. Keep looking for one even at high density.
+        accept_dense = sampled and (n >= 1024 or rset.area >= 1024 * 1024)
+        if accept_dense:
+            slack = rset.area // 999
         if many_layers and (rset.area - 1) // max_width < max_height:
             with nogil:
                 area = skyline_pack(rset.rectangles, rset.length, rset.area,
@@ -621,7 +628,7 @@ cdef list _pack_impl(sizes, long max_width, long max_height, bint preserve_searc
                 raise MemoryError("Failed to allocate skyline")
             if area:
                 # Integer form of occupied / area >= 399 / 400.
-                if area == rset.area or (sampled and area - rset.area <= rset.area // 399):
+                if area == rset.area or (accept_dense and area - rset.area <= rset.area // 399):
                     return rset.positions(rset.length, False)
                 use_skyline = True
             else:
@@ -676,15 +683,14 @@ cdef list _pack_impl(sizes, long max_width, long max_height, bint preserve_searc
                 else:
                     rset.sort_by_width()
                 by_width = not by_width
-            w, h = grid.search_bbox(rset, &bbr, sampled, by_width)
+            w, h = grid.search_bbox(rset, &bbr, sampled, by_width, slack)
             area = safe_bbox_area(w, h)
             if 0 < area < bbr.max_area:
                 use_skyline = False
                 bbr.max_area = area
                 best_w, best_h = w, h
                 best_transposed, best_by_width = transposed, by_width
-                if (area == grid.cgrid.min_area or
-                        (sampled and area - rset.area <= rset.area // 999)):
+                if area - grid.cgrid.min_area <= slack:
                     placed = grid.pack(rset, w, h)
                     return rset.positions(placed, transposed)
 

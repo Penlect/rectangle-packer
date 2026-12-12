@@ -155,11 +155,13 @@ axes lets the same search try horizontal strips.
 The solver considers this approach from 100 rectangles when the
 occupied area is at least twice the product of the widest and tallest
 dimensions. A successful layout gives the grid an area bound to beat.
-At 256 rectangles or more, a skyline with at least 99.75% density can
-skip the grid altogether. With occupied area ``S`` and bounding area
+For a sampled search, a skyline with at least 99.75% density can skip
+the grid altogether. With occupied area ``S`` and bounding area
 ``A``, this test is ``A - S <= S // 399``, avoiding large products.
 The threshold limits the possible gain from continuing that call.
 It does not promise a particular density for all inputs.
+For fewer than 1,024 pieces occupying less than 1,048,576 square units,
+the solver keeps searching until a perfect fit or the end of the sweep.
 
 
 Strategy sweep (ordering and global transpose)
@@ -319,9 +321,15 @@ Use fewer samples as the number of rectangles grows and more for sets
 with many repeated sizes. Refine the most promising height with smaller
 steps until reaching individual units.
 
+When the current integer width limit leaves too little area, every
+later width limit is at least as restrictive. Jump to the first height
+that could fit the occupied area at this width. This is especially
+useful when only a few integer box areas can beat the current result.
+
 Once a complete layout is available, the solver can limit height-order
 trials on tall boxes or omit them for very large sets. A sampled grid
-result with at least 99.9% density can end the search early. Sampling
+result with at least 99.9% density can end the search early under the
+same input conditions as the skyline shortcut. Sampling
 can miss a denser layout. If a sweep misses every fit and the solver
 has no complete layout yet, it retries that order with the previous
 coarse schedule whenever more than one height could fit.

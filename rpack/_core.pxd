@@ -40,4 +40,5 @@ cdef extern from "rpackcore.h":
         long grid_search_bbox(CGrid *grid, const Rectangle *sizes,
                               const BBoxRestrictions *bbr) nogil
         long grid_search_sampled(CGrid *grid, const Rectangle *sizes,
-                                 const BBoxRestrictions *bbr, int by_width) nogil
+                                 const BBoxRestrictions *bbr, int by_width,
+                                 long slack) nogil

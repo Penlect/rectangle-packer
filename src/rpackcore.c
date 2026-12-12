@@ -906,8 +906,16 @@ static int try_height(Grid *grid, const Rectangle *sizes,
     long width = (best->area - 1) / h;
     if (width > bbr->max_width)
         width = bbr->max_width;
-    if (width < bbr->min_width)
+    if (width <= 0 || width < bbr->min_width)
         return 0;
+    /* Integer rounding can leave no box between occupied area and
+       the incumbent at this height. The width limit never increases,
+       so jump to the earliest height that could hold the area. */
+    if (width * h < grid->min_area) {
+        if (delta)
+            *delta = 1 + (grid->min_area - 1) / width - h;
+        return 0;
+    }
     grid->width = width;
     grid->height = h;
     long used;
@@ -1128,7 +1136,7 @@ static long sample_divisions(const Rectangle *sizes, size_t count,
 }
 
 long grid_search_sampled(Grid *grid, const Rectangle *sizes,
-                         const BBoxRestrictions *bbr, int by_width)
+                         const BBoxRestrictions *bbr, int by_width, long slack)
 {
     size_t count = grid->size - 1;
     Box best = {0, 0, bbr->max_area};
@@ -1151,7 +1159,6 @@ long grid_search_sampled(Grid *grid, const Rectangle *sizes,
 
     long divisions = sample_divisions(sizes, count, by_width, low, high);
     long target = grid->min_area;
-    long slack = target / 999;
     /* With tight bounds the full height often works immediately. */
     if (by_width && high > low && high / low < 2) {
         if (try_height(grid, sizes, bbr, high, &best, NULL) < 0)
@@ -1749,6 +1756,30 @@ static void test_grid_search_failure(int use_strips)
     grid_free(grid);
 }
 
+static void test_sampled_height_jump(void)
+{
+    Rectangle sizes[] = {
+        {.width = 2, .height = 3}, {.width = 2, .height = 2},
+        {.width = 2, .height = 2}
+    };
+    const BBoxRestrictions bbr = {
+        .min_width = 2, .max_width = 3,
+        .min_height = 3, .max_height = 10, .max_area = 15
+    };
+    Grid *grid = packing_grid_alloc(4, 0, 0);
+    assert(grid);
+    grid->min_area = 14;
+    /* A 3 x 5 box would tie. At width 2, skip heights 5 and 6. */
+    Box best = {0, 0, 15};
+    long delta = 0;
+    assert(try_height(grid, sizes, &bbr, 5, &best, &delta) == 0);
+    assert(delta == 2);
+    assert(grid_search_sampled(grid, sizes, &bbr, 1, 0) == 7);
+    assert(grid->width == 2 && grid->height == 7);
+    assert(grid_pack_positions(grid, sizes, 3) == 3);
+    grid_free(grid);
+}
+
 static void test_skyline(void)
 {
     enum { count = 53 };
@@ -1825,6 +1856,7 @@ int main(void)
         test_grid_search_keeps_success_after_failure(use_strips);
         test_grid_search_failure(use_strips);
     }
+    test_sampled_height_jump();
     printf("GRID SEARCH: PASSED\n");
     test_skyline();
     printf("SKYLINE: PASSED\n");
