@@ -87,9 +87,10 @@ can be empty.
     * The module name is **rpack** which is an abbreviation of the package
       name at PyPI (rectangle-packer).
 
-    * The computational time required by ``rpack.pack`` increases by
-      the number *and* size of input rectangles.  If this becomes a problem,
-      you might need to implement your own `divide-and-conquer algorithm`_.
+    * Each call uses a single thread. For large inputs the packer can
+      select pieces as it goes and sample different box sizes. Running
+      time depends on the distribution of sizes and the bounds. Tight
+      bounds can require extra searches, and the heuristic can miss a fit.
 
 .. docs:end:landing_usage
 
@@ -134,7 +135,6 @@ a solution to a problem discussed at stackoverflow_.
 .. _`clone the repository`: https://github.com/Penlect/rectangle-packer
 .. _stackoverflow: https://stackoverflow.com/a/53156709/2912349
 .. _PyPI: https://pypi.org/project/rectangle-packer/
-..  _`divide-and-conquer algorithm`: https://en.wikipedia.org/wiki/Divide-and-conquer_algorithm
 
 .. |PyPI-Versions| image:: https://img.shields.io/pypi/pyversions/rectangle-packer.svg
    :target: https://pypi.org/project/rectangle-packer

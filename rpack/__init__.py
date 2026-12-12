@@ -102,19 +102,19 @@ enclosing_size = bbox_size
 def pack(
     sizes: Iterable[Tuple[int, int]], max_width=None, max_height=None
 ) -> List[Tuple[int, int]]:
-    """Pack rectangles into a bounding box with minimal area.
+    """Pack rectangles without overlap, aiming for a small bounding area.
 
-    The result is returned as a list of coordinates "(x, y)", which
-    specifices the location of each corresponding input rectangle's
-    lower left corner.
+    The result is a list of ``(x, y)`` coordinates for each rectangle's
+    lower-left corner, in input order. Rectangles keep their orientation.
 
     The helper function :py:func:`bbox_size` can be used to compute
     the width and height of the resulting bounding box.  And
     :py:func:`packing_density` can be used to evaluate the packing
     quality.
 
-    The algorithm will sort the input in different ways internally so
-    there is no need to sort ``sizes`` in advance.
+    The algorithm tries different orders internally, so there is no
+    need to sort ``sizes`` in advance. It is a heuristic and can miss
+    a denser layout or fail to find a fit within tight bounds.
 
     If packing fails with a ``"Partial result"`` error, the second
     exception argument contains positions for an input prefix. Pair

@@ -416,7 +416,8 @@ cdef class Grid:
             raise MemoryError("Failed to grow gap storage")
         if status >= 0:
             return self.cgrid.width, self.cgrid.height
-        return self.cgrid.width, -self.cgrid.height
+        # A skipped sweep may leave the previous trial in the grid.
+        return 0, 0
 
     cdef Py_ssize_t pack(self, RectangleSet rset, long width, long height) except -1:
         cdef size_t placed
@@ -589,17 +590,9 @@ cdef list pack_identical(RectangleSet rset, long max_width, long max_height):
 def pack(sizes, long max_width, long max_height):
     """Pack rectangles using direct layouts, a skyline and a grid.
 
-    Strategies:
-
-        - Sort by height.
-
-        - Sort by width.
-
-        - Rotate and sort by height.
-
-        - Rotate and sort by width.
-
-    The result of the best one will be returned.
+    The grid considers width and height order along both axes. Larger
+    inputs can use a best-fit skyline and a sampled grid search. All
+    returned coordinates correspond to the original input orientation.
 
     If ``max_width`` is negative, it will be ignored.  Same for
     ``max_height``.
@@ -621,7 +614,8 @@ cdef list _pack_impl(sizes, long max_width, long max_height, bint rounded):
         long slack = 0
         int axis, order
         bint same_order, symmetric
-        bint use_skyline = False, sampled = False, many_layers, impossible = False
+        bint use_skyline = False, sampled = False, impossible = False
+        bint many_layers, accept_dense
         bint transposed = False, by_width = False
         bint best_transposed = True, best_by_width = True
         BBoxRestrictions bbr
@@ -680,6 +674,7 @@ cdef list _pack_impl(sizes, long max_width, long max_height, bint rounded):
         # to a perfect fit. Keep looking for one even at high density.
         accept_dense = sampled and (n >= 1024 or rset.area >= 1024 * 1024)
         if accept_dense:
+            # Stop the grid at a density of at least 999 / 1000.
             slack = rset.area // 999
         impossible = rset.exceeds_bounds(max_width, max_height)
         if many_layers and not impossible:
