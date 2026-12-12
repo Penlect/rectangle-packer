@@ -407,32 +407,34 @@ static size_t pack_strips(Grid *grid, const Rectangle *sizes, size_t count,
                           Rectangle *positions, long *delta_out, long *width_out)
 {
     Strip *cols = grid->strips;
-    size_t ncols = 1, i;
+    Strip *sentinel = cols + 1;
+    size_t i;
     long delta = *delta_out, width_used = 0;
     cols[0].left = cols[0].skyline = cols[0].largest_hole = 0;
     cols[0].count = 0;
-    cols[1].left = grid->width;  /* Right-edge sentinel. */
+    sentinel->left = grid->width;
 
     for (i = 0; i < count; ++i) {
         long w = sizes[i].width, h = sizes[i].height;
         long max_left = grid->width - w, max_bottom = grid->height - h;
-        size_t first, past = 0;
+        /* The covered strips form [first, past). Splitting shifts only
+           the suffix starting at past, so this range stays valid. */
+        Strip *first, *past = NULL;
         long bottom = 0, right = 0;
 
         if (!grid->exact_events && h < delta)
             delta = h;
-        for (first = 0; cols[first].left <= max_left; ++first) {
-            Strip *c = &cols[first];
+        for (first = cols; first->left <= max_left; ++first) {
             size_t k;
             /* Try only the lowest vertically fitting interval in this
                strip, as in the jump-grid placement rule. */
-            if (c->largest_hole >= h) {
+            if (first->largest_hole >= h) {
                 k = 0;
-                while (c->holes[k].top - c->holes[k].bottom < h)
+                while (first->holes[k].top - first->holes[k].bottom < h)
                     ++k;
-                bottom = c->holes[k].bottom;
+                bottom = first->holes[k].bottom;
             } else {
-                bottom = c->skyline;
+                bottom = first->skyline;
                 if (bottom > max_bottom) {
                     /* Until the box reaches skyline+h this column rejects
                        the same rectangle. An overflowing event is beyond
@@ -443,15 +445,15 @@ static size_t pack_strips(Grid *grid, const Rectangle *sizes, size_t count,
                             /* The new rectangle would extend above every
                                existing skyline. Check whether a higher
                                neighbor blocks it even after this rise. */
-                            size_t j = first + 1;
-                            long candidate_right = c->left + w;
+                            const Strip *neighbor = first + 1;
+                            long candidate_right = first->left + w;
                             if (grid->exact_events) {
-                                while (cols[j].left < candidate_right &&
-                                       cols[j].skyline <= bottom)
-                                    ++j;
+                                while (neighbor->left < candidate_right &&
+                                       neighbor->skyline <= bottom)
+                                    ++neighbor;
                             }
                             if (!grid->exact_events ||
-                                cols[j].left >= candidate_right)
+                                neighbor->left >= candidate_right)
                                 delta = shortfall;
                         }
                     }
@@ -459,44 +461,43 @@ static size_t pack_strips(Grid *grid, const Rectangle *sizes, size_t count,
                 }
             }
 
-            right = c->left + w;
-            for (past = first + 1; cols[past].left < right; ++past)
-                if (!strip_covers_height(&cols[past], bottom, bottom + h))
+            right = first->left + w;
+            for (past = first + 1; past->left < right; ++past)
+                if (!strip_covers_height(past, bottom, bottom + h))
                     break;
-            if (cols[past].left >= right)
+            if (past->left >= right)
                 break;
         }
-        if (cols[first].left > max_left)
+        if (first->left > max_left)
             break;
 
         if (positions != NULL) {
-            positions[i].x = cols[first].left;
+            positions[i].x = first->left;
             positions[i].y = bottom;
         }
-        if (right < cols[past].left) {
+        if (right < past->left) {
             /* Split the last covered strip. The new strip inherits its
                skyline and holes before the occupied portion is removed. */
-            Strip prev = cols[past - 1];
+            Strip prev = past[-1];
             /* Take an unused buffer from beyond the sentinel. After
                the move, each buffer still has exactly one owner. */
-            Strip *spare = &cols[ncols + 1];
+            Strip *spare = sentinel + 1;
             if (prev.count > spare->capacity &&
                 !reserve_holes(grid, spare, prev.count, 0))
                 return SIZE_MAX;
             prev.holes = spare->holes;
             prev.capacity = spare->capacity;
             if (prev.count)
-                memcpy(prev.holes, cols[past - 1].holes, prev.count * sizeof(Gap));
-            memmove(&cols[past + 1], &cols[past],
-                    (ncols + 1 - past) * sizeof(*cols));
+                memcpy(prev.holes, past[-1].holes, prev.count * sizeof(Gap));
+            memmove(past + 1, past, (spare - past) * sizeof(*past));
             prev.left = right;
-            cols[past] = prev;
-            ++ncols;
+            *past = prev;
+            ++sentinel;
         }
-        for (size_t j = first; j < past; ++j) {
-            if (!fill_strip(grid, &cols[j], bottom, bottom + h))
+        for (Strip *strip = first; strip < past; ++strip) {
+            if (!fill_strip(grid, strip, bottom, bottom + h))
                 return SIZE_MAX;
-            assert(cols[j].count <= strip_hole_capacity(grid->size));
+            assert(strip->count <= strip_hole_capacity(grid->size));
         }
         if (right > width_used)
             width_used = right;
