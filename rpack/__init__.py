@@ -6,8 +6,8 @@ The result is a list of ``(x, y)`` lower-left coordinates in input order.
 Public API:
 
 * :func:`pack`: Compute non-overlapping positions with small enclosing area.
-* :exc:`PackingImpossibleError`: Raised when given size constraints are
-  impossible to satisfy.
+* :exc:`PackingImpossibleError`: Raised when the packer cannot find a
+  layout within the given size constraints.
 * :func:`bbox_size` / :data:`enclosing_size`: Compute enclosing box dimensions
   for a set of rectangles and positions.
 * :func:`packing_density`: Compute area utilization for a packing.
@@ -155,15 +155,14 @@ def pack(
         integer values only!*
     :type sizes: Iterable[Tuple[int, int]]
 
-    :param max_width: Force the enclosing rectangle to not exceed a
-        maximum width.  If not possible,
-        :py:exc:`rpack.PackingImpossibleError` will be raised.
+    :param max_width: Maximum allowed width of the enclosing rectangle.
     :type max_width: Union[None, int]
 
-    :param max_height: Force the enclosing rectangle to not exceed a
-        maximum height.  If not possible,
-        :py:exc:`rpack.PackingImpossibleError` will be raised.
+    :param max_height: Maximum allowed height of the enclosing rectangle.
     :type max_height: Union[None, int]
+
+    :raises rpack.PackingImpossibleError: If the search finds no packing
+        within the specified limits.
 
     :return: List of positions (x, y) of the input rectangles.
     :rtype: List[Tuple[int, int]]

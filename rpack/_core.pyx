@@ -21,10 +21,11 @@ cdef enum:
 
 
 class PackingImpossibleError(Exception):
-    """Packing rectangles is impossible with imposed restrictions.
+    """The packer found no layout within the specified limits.
 
     This can happen, for example, if `max_width` is strictly less than
-    the widest rectangle given to :py:func:`rpack.pack`.
+    the widest rectangle given to :py:func:`rpack.pack`. The heuristic
+    can also miss a feasible layout when the bounds are tight.
 
     For a ``"Partial result"`` error, the second argument is a list of
     positions corresponding to an initial segment of the input, in
