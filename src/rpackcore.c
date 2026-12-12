@@ -1107,19 +1107,24 @@ grid_search_bbox(Grid * grid, const Rectangle * sizes,
     return best_h;
 }
 
-/* Each grid trial can get expensive on large sets. Keep roughly the
-   same number of probes per doubling of the height, with fewer probes
-   as the input grows. Consecutive duplicates share a strip cursor, so
-   catalogs can afford a finer sweep. */
-static long sample_divisions(const Rectangle *sizes, size_t count,
-                             int by_width, long low, long high)
+/* Consecutive duplicates share a strip cursor. A catalog with at least
+   four copies per shape on average can afford a finer, deeper sweep. */
+static int many_repeats(const Rectangle *sizes, size_t count)
 {
     size_t runs = 1;
-    for (size_t i = 1; i < count; ++i)
+    for (size_t i = 1; i < count && runs <= count / 4; ++i) {
         if (sizes[i].width != sizes[i - 1].width ||
             sizes[i].height != sizes[i - 1].height)
             ++runs;
-    int repeated = runs <= count / 4;
+    }
+    return runs <= count / 4;
+}
+
+/* Keep roughly the same number of probes per doubling of the height,
+   with fewer probes as the input grows. */
+static long sample_divisions(size_t count, int by_width, int repeated,
+                             long low, long high)
+{
     size_t scale = repeated ? 1024 : 256;
     long divisions = repeated ? 384 : 192;
     if (!by_width)
@@ -1148,17 +1153,20 @@ long grid_search_sampled(Grid *grid, const Rectangle *sizes,
     if (low > high)
         return -1;
 
-    /* With many layers, height order can spend most of its time
-       scanning deep stacks of holes. Only limit it once a complete
-       packing is available. */
-    if (!by_width && best.area < LONG_MAX) {
-        if (low / bbr->min_height >= 4 || count > 4096)
+    /* Deep stacks of holes make tall boxes expensive, especially in
+       height order. Limit these trials only after finding a complete
+       packing. Width order for repeated shapes can still benefit from
+       the full range. */
+    int repeated = many_repeats(sizes, count);
+    if (best.area < LONG_MAX) {
+        if (!by_width && (low / bbr->min_height >= 4 || count > 4096))
             return -1;
-        if (high / low >= 8)
-            high = 8 * low;
+        long factor = by_width ? 32 : 8;
+        if ((!by_width || !repeated) && high / low >= factor)
+            high = factor * low;
     }
 
-    long divisions = sample_divisions(sizes, count, by_width, low, high);
+    long divisions = sample_divisions(count, by_width, repeated, low, high);
     long target = grid->min_area;
     int skipped = 0;
     int checked_high = by_width && high > low && high / low < 2;

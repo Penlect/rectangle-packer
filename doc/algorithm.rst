@@ -333,10 +333,15 @@ later width limit is at least as restrictive. Jump to the first height
 that could fit the occupied area at this width. This is especially
 useful when only a few integer box areas can beat the current result.
 
-Once a complete layout is available, the solver can limit height-order
-trials on tall boxes or omit them for very large sets. A sampled grid
-result with at least 99.9% density can end the search early under the
-same input conditions as the skyline shortcut. Sampling
+Once a complete layout is available, the solver limits the search in
+very tall boxes where each strip can contain many holes. In width order
+it explores up to 32 times the starting height. Sets with at least four
+copies per distinct size on average keep the full range in this order.
+In height order the search stops at eight times the starting height
+and can be omitted for very large sets or deep stacks.
+
+A sampled grid result with at least 99.9% density can end the search
+early under the same input conditions as the skyline shortcut. Sampling
 can miss a denser layout. If a sweep skips potential placement changes
 and finds no fit, the solver retries that order with the previous
 coarse schedule unless a complete layout is already available.
