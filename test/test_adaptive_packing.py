@@ -113,6 +113,23 @@ class TestAdaptivePacking(unittest.TestCase):
             self.assertEqual(len(caught.exception.args[1]), 8)
             self.check_layout(pieces, *loose)
 
+    def test_capacity_from_minimum_dimensions(self):
+        # Enough area for all 257 pieces, but only 16 by 16 origins.
+        sizes = [(1000, 1000)] * 256 + [(1001, 1001)]
+        with self.assertRaises(rpack.PackingImpossibleError) as caught:
+            rpack.pack(sizes, 16999, 16999)
+        prefix = caught.exception.args[1]
+        self.assertEqual(len(prefix), 255)
+        self.assertIsNone(rpack.overlapping(sizes[:len(prefix)], prefix))
+
+        # A horizontal line can cross at most seven pieces. Their
+        # combined height exceeds seven times the available height.
+        sizes = [(8, 10)] * 35 + [(9, 3)]
+        with self.assertRaises(rpack.PackingImpossibleError) as caught:
+            rpack.pack(sizes, 63, 50)
+        self.assertEqual(caught.exception.args[1],
+                         [(8 * (i % 7), 10 * (i // 7)) for i in range(35)])
+
     def test_partial_prefix_after_sampled_search(self):
         sizes = [(5, 5)] * 200 + [(6, 4)] * 100
         with self.assertRaises(rpack.PackingImpossibleError) as caught:

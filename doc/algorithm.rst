@@ -234,8 +234,15 @@ to generate coordinates in input order.
 If the whole user box has less area than the rectangles, the solver
 can go directly to the final partial-result trial.
 
-There is a second way to prove a box too small. For a box of width
-``W`` and height ``H``, consider the pieces wider than ``W / (k + 1)``.
+The minimum width and height give another capacity check. If at most
+``a`` minimum widths fit across and ``b`` minimum heights fit vertically,
+there are at most ``a * b`` cells for the origins. Two origins in one
+cell would imply an overlap. No horizontal line can cross more than
+``a`` pieces, so their total height cannot exceed ``a`` times the
+height of the box. The analogous rule holds for widths.
+
+For a box of width ``W`` and height ``H``, consider just the pieces
+wider than ``W / (k + 1)``.
 At most ``k`` of them can cross any horizontal line, so the sum of
 their heights cannot exceed ``k * H``. The solver checks both axes for
 ``k`` from 1 to 4 before running the general search.

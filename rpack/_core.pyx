@@ -270,12 +270,22 @@ cdef class RectangleSet:
         cdef:
             long columns[SLICE_LIMIT + 1]
             long rows[SLICE_LIMIT + 1]
+            long across, down
             long k, vertical = 0, horizontal = 0
             size_t i
             Rectangle *r
         if self.sum_width <= width or self.sum_height <= height:
             return False
         if (self.area - 1) // width >= height:
+            return True
+        # Every piece contains a min_width by min_height tile at its
+        # origin. Two origins in the same tile cell would overlap.
+        # The same limits bound how many pieces a line can cross.
+        across = width // self.min_width
+        down = height // self.min_height
+        if ((<long>self.length - 1) // across >= down or
+                (self.sum_height - 1) // across >= height or
+                (self.sum_width - 1) // down >= width):
             return True
         if (self.max_width <= width // (SLICE_LIMIT + 1) and
                 self.max_height <= height // (SLICE_LIMIT + 1)):
