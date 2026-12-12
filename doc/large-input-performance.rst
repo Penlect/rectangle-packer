@@ -55,10 +55,16 @@ the uniform rectangles and from 35.1 to 15.9 MiB for the thin strips.
 These figures include the interpreter, inputs and returned positions.
 They use ``VmHWM`` from ``/proc/self/status`` before validating the layout.
 
-In a separate test of the new build alone, one million uniform rectangles
-took 415 ms at 99.92% density. The result was **1,002 × 250,485,397**.
-Minimizing area can produce long, narrow layouts. Specify the dimensions
-you need, for example when placing sprites on a texture.
+Minimizing area can produce long, narrow layouts. In a separate test of
+the new build alone, one million uniform rectangles took 415 ms at
+99.92% density. The result was **1,002 × 250,485,397**.
+
+Limiting both dimensions to 510,803 gave a **503,794 × 498,406** box at
+99.88% density for the same rectangles. Two runs took 11.39 and 11.54
+seconds. Specifying both limits can constrain the shape at the cost of
+a longer search. It does not enforce an exact aspect ratio.
+
+For example, to fit sprites on a texture, specify its usable dimensions.
 
 .. doctest::
 
@@ -74,11 +80,12 @@ Reproducing the timings
 
 The comparison used revisions ``f5d249280853`` and ``24979ab11204`` on
 Linux x86-64 with an AMD Ryzen 7 9700X, CPython 3.13.5, Cython 3.0.11
-and GCC 14.2. Calls ran serially on logical CPU 6 on a shared machine.
+and GCC 14.2. The comparisons ran serially on logical CPU 6 on a shared
+machine. The separate square-bound example used logical CPU 2.
 These are illustrative timings for one seed. Small differences can fall
 within run-to-run variation. For 256 and 1,000 rectangles the times are
 medians of three calls. The larger comparisons use one call per input.
-The million-piece example uses the median of three calls.
+The unconstrained million-piece example uses the median of three calls.
 Input generation, hashing and validation are outside the timer.
 
 Build each revision in a separate directory with
@@ -102,3 +109,5 @@ take tens of minutes to finish.
    done
    taskset -c 6 python3 -m benchmark.large_inputs "$candidate" million.jsonl \
        --counts 1000000 --families sprites uniform thin --repeat 3
+   taskset -c 2 python3 -m benchmark.large_inputs "$candidate" square.jsonl \
+       --counts 1000000 --families tight
