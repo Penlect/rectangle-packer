@@ -31,6 +31,8 @@ cdef extern from "rpackcore.h":
         long min_area
 
     cdef:
+        long skyline_pack(Rectangle *sizes, size_t count, long occupied,
+                          long max_width, long max_height) nogil
         CGrid *packing_grid_alloc(size_t size, long width, long height) nogil
         void grid_free(CGrid *grid) nogil
         size_t grid_pack_positions(CGrid *grid, Rectangle *sizes, size_t count) nogil

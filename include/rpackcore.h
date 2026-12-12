@@ -52,6 +52,11 @@ struct rectangle {
 };
 typedef struct rectangle Rectangle;
 
+/* Best skyline area, zero on a miss, or -1 on allocation failure.
+   On success, write original-axis positions without reordering sizes. */
+long skyline_pack(Rectangle *sizes, size_t count, long occupied,
+                  long max_width, long max_height);
+
 // BBoxRestrictions
 struct bbox_restrictions {
     long min_width;

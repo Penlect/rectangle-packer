@@ -1536,6 +1536,56 @@ static void test_grid_search_failure(int use_strips)
     grid_free(grid);
 }
 
+static void test_skyline(void)
+{
+    enum { count = 53 };
+    Rectangle sizes[count] = {{0}};
+    uint32_t seed = 0x15277;
+    assert(skyline_pack(NULL, SIZE_MAX, 1, 1, 1) == -1);
+    for (int test = 0; test < 128; ++test) {
+        long occupied = 0, right = 0, top = 0;
+        long width = test % 3 == 0 ? LONG_MAX : 23 + test % 79;
+        long height = test % 4 == 0 ? LONG_MAX : 29 + test % 113;
+        for (size_t i = 0; i < count; ++i) {
+            seed = 1664525u * seed + 1013904223u;
+            sizes[i].width = 1 + (seed >> 16) % 17;
+            seed = 1664525u * seed + 1013904223u;
+            sizes[i].height = 1 + (seed >> 16) % 23;
+            sizes[i].index = i;
+            sizes[i].x = sizes[i].y = -1;
+            occupied += sizes[i].width * sizes[i].height;
+        }
+        long area = skyline_pack(sizes, count, occupied, width, height);
+        assert(area >= occupied || (!area && width != LONG_MAX && height != LONG_MAX));
+        for (size_t i = 0; i < count; ++i) {
+            Rectangle a = sizes[i];
+            assert(a.index == i);
+            if (!area) {
+                assert(a.x == -1 && a.y == -1);
+                continue;
+            }
+            assert(a.x >= 0 && a.x <= width - a.width);
+            assert(a.y >= 0 && a.y <= height - a.height);
+            if (right < a.x + a.width)
+                right = a.x + a.width;
+            if (top < a.y + a.height)
+                top = a.y + a.height;
+            for (size_t j = 0; j < i; ++j) {
+                Rectangle b = sizes[j];
+                assert(a.x + a.width <= b.x || b.x + b.width <= a.x ||
+                       a.y + a.height <= b.y || b.y + b.height <= a.y);
+            }
+        }
+        assert(right * top == area);
+    }
+
+    /* Each piece and the sum fit, but the enclosing area does not. */
+    sizes[0].width = LONG_MAX - 2;
+    sizes[0].height = sizes[1].width = 1;
+    sizes[1].height = 2;
+    assert(skyline_pack(sizes, 2, LONG_MAX, LONG_MAX, LONG_MAX) == 0);
+}
+
 int main(void)
 {
     test_cell_link();
@@ -1563,6 +1613,8 @@ int main(void)
         test_grid_search_failure(use_strips);
     }
     printf("GRID SEARCH: PASSED\n");
+    test_skyline();
+    printf("SKYLINE: PASSED\n");
     return 0;
 }
 #endif

@@ -17,7 +17,8 @@ At a high level, the algorithm repeatedly asks two questions:
 
 For general inputs the core partitions space at rectangle edges. It reuses
 the same storage while trying candidate boxes. For small inputs it advances
-to the next height at which a placement can change.
+to the next height at which a placement can change. On larger inputs a
+best-fit skyline can find a dense layout before the grid search starts.
 
 
 Terminology
@@ -120,6 +121,45 @@ feasible grid with the fewest empty cells. Binning origins by tile width
 and height proves the capacity bound since two origins in one bin imply
 overlap. A lossy bigint retry retains its established layout choices
 because equally dense rounded layouts can have different original areas.
+
+
+Best-fit skyline
+----------------
+
+The skyline tries to fill a strip of fixed width from the bottom up.
+It chooses the next rectangle from the remaining pieces as it goes.
+The method draws on the best-fit heuristic described by
+`Imahori and Yagiura <https://www.keisu.t.u-tokyo.ac.jp/data/2007/METR07-53.pdf>`_.
+
+At the lowest, leftmost open step, try the widest piece that fits.
+Another pass favors pieces that also level a neighboring step, keeping
+an exact width fit when one is available. Place a piece against a
+matching step, an outer wall or the closer step height, in that order.
+If nothing fits, raise the step to its lower neighbor. This seals the
+gap permanently. The grid search can do better when many such gaps form.
+
+A heap finds the next step. Adjacent steps at the same height merge
+when they reach the front of the heap. Two sorted indexes support
+width and height lookups. Each used entry links to its successor, and
+shortening these links during lookups skips previously placed pieces.
+The workspace grows linearly with the number of rectangles and does
+not depend on the coordinate scale.
+
+The strip widths range from the smallest allowed by the widest piece
+and total area up to three times that value, subject to the given
+bounds. One additional width pairs the widest and narrowest pieces,
+then the second widest and second narrowest, and so on. The maximum
+pair sum makes room for each such pair side by side. Swapping the
+axes lets the same search try horizontal strips.
+
+The solver considers this approach from 100 rectangles when the
+occupied area is at least twice the product of the widest and tallest
+dimensions. A successful layout gives the grid an area bound to beat.
+At 256 rectangles or more, a skyline with at least 99.75% density can
+skip the grid altogether. With occupied area ``S`` and bounding area
+``A``, this test is ``A - S <= S // 399``, avoiding large products.
+The threshold limits the possible gain from continuing that call.
+It does not promise a particular density for all inputs.
 
 
 Strategy sweep (ordering and global transpose)
@@ -317,5 +357,7 @@ For maintainers who want to correlate this description with the source:
   ``rpack/_core.pyx``
 * grid structures and placement/search core:
   ``src/rpackcore.c``
+* best-fit skyline and strip width selection:
+  ``src/skyline.c``
 * C data structure declarations:
   ``include/rpackcore.h``
