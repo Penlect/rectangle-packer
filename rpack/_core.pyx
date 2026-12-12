@@ -17,6 +17,7 @@ DEF NO_POSITION = -1
 
 cdef enum:
     SLICE_LIMIT = 4
+    SAMPLE_FROM = 256
 
 
 class PackingImpossibleError(Exception):
@@ -600,12 +601,10 @@ def pack(sizes, long max_width, long max_height):
 
 
 def _pack_rounded(sizes, long max_width, long max_height):
-    # Ties in rounded area can differ in true area after rescaling. Retain
-    # the established placement and search order for lossy bigint retries.
     return _pack_impl(sizes, max_width, max_height, True)
 
 
-cdef list _pack_impl(sizes, long max_width, long max_height, bint preserve_search):
+cdef list _pack_impl(sizes, long max_width, long max_height, bint rounded):
     cdef:
         long area = LONG_MAX
         long w = 0, h = 0, best_w = 0, best_h = 0
@@ -623,6 +622,10 @@ cdef list _pack_impl(sizes, long max_width, long max_height, bint preserve_searc
     if n == 0:
         return list()
 
+    # Ties in rounded area can differ in true area after rescaling.
+    # Preserve the small-input search on lossy retries. Large inputs
+    # need the same adaptive search even when C long is only 32 bits.
+    cdef bint preserve_search = rounded and n < SAMPLE_FROM
     cdef RectangleSet rset = RectangleSet(sizes)
 
     if max_width < 0:
@@ -662,7 +665,7 @@ cdef list _pack_impl(sizes, long max_width, long max_height, bint preserve_searc
         # A skyline works best with room for several layers. Skip it
         # when one or two large pieces dominate the enclosing box.
         many_layers = n >= 100 and rset.area // rset.max_width // rset.max_height >= 2
-        sampled = n >= 256 and (many_layers or n >= 1024)
+        sampled = n >= SAMPLE_FROM and (many_layers or n >= 1024)
         # With small integer dimensions there are few box areas close
         # to a perfect fit. Keep looking for one even at high density.
         accept_dense = sampled and (n >= 1024 or rset.area >= 1024 * 1024)

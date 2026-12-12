@@ -119,8 +119,9 @@ fits. The same argument applies to widths and a single column.
 For identical rectangles under two constraints, the solver selects the
 feasible grid with the fewest empty cells. Binning origins by tile width
 and height proves the capacity bound since two origins in one bin imply
-overlap. A lossy bigint retry retains its established layout choices
-because equally dense rounded layouts can have different original areas.
+overlap. For fewer than 256 pieces, a lossy bigint retry retains its
+established layout choices because equally dense rounded layouts can
+have different original areas.
 
 
 Best-fit skyline
@@ -319,8 +320,9 @@ Sampling heights for large inputs
 
 At 256 rectangles or more, inputs with enough area for the skyline also
 use a sampled grid search. From 1,024 rectangles the grid uses sampling
-even if a few large pieces dominate. Lossy bigint retries retain the
-coarse schedule below.
+even if a few large pieces dominate. These rules also apply after
+bigint approximation. Any density thresholds then refer to the
+rounded dimensions.
 
 Start at the same area lower bound as for small inputs. If the range
 is narrow, try the full height first in width order. Otherwise increase

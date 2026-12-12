@@ -138,3 +138,11 @@ class TestAdaptivePacking(unittest.TestCase):
         scaled = [(w * factor, h) for w, h in sizes]
         expected = [(x * factor, y) for x, y in rpack.pack(sizes)]
         self.assertEqual(rpack.pack(scaled), expected)
+
+    def test_lossy_bigint_scaling(self):
+        # The small offsets prevent exact axis-wise GCD reduction.
+        factor = 1 << 100
+        sizes = [((950 + 7 * i % 51) * factor + i % 3,
+                  (950 + 13 * i % 51) * factor + i % 7)
+                 for i in range(512)]
+        self.assertGreater(self.check_layout(sizes, width=2100 * factor), 0.99)
