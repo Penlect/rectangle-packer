@@ -218,7 +218,9 @@ static long trial(Skyline *line, Piece *wide, Piece *tall, size_t n,
         }
         ++used;
     }
-    return used_w > LONG_MAX / used_h ? 0 : used_w * used_h;
+    if (!used_h || used_w > LONG_MAX / used_h)
+        return 0;
+    return used_w * used_h;
 }
 
 /* Probe the narrowest admissible strip through three times that

@@ -92,6 +92,13 @@ class TestAdaptivePacking(unittest.TestCase):
         sizes = [(side(), side()) for _ in range(850)]
         self.check_layout(sizes, 4177, 4177)
 
+    def test_refine_a_tight_box_after_finding_a_fit(self):
+        # A coarse scan fits all pieces but misses the better height.
+        rng = random.Random(6023)
+        sizes = [(rng.randint(1, 1000), rng.randint(1, 1000))
+                 for _ in range(256)]
+        self.assertGreater(self.check_layout(sizes, 8192, 8192), 0.967)
+
     def test_too_many_wide_pieces(self):
         # There is enough area, but two six-wide pieces cannot share
         # a row. The original transposed replay fits 130 of them.

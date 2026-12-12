@@ -497,7 +497,7 @@ static size_t pack_strips(Grid *grid, const Rectangle *sizes, size_t count,
             prev.capacity = spare->capacity;
             if (prev.count)
                 memcpy(prev.holes, past[-1].holes, prev.count * sizeof(Gap));
-            memmove(past + 1, past, (spare - past) * sizeof(*past));
+            memmove(past + 1, past, (size_t)(spare - past) * sizeof(*past));
             prev.left = right;
             *past = prev;
             ++sentinel;
@@ -1137,7 +1137,7 @@ static long sample_divisions(size_t count, int by_width, int repeated,
     if (!by_width)
         divisions /= 2;
     if (count > scale)
-        divisions = (long)(divisions * scale / count);
+        divisions = (long)((size_t)divisions * scale / count);
     if (divisions < 4)
         divisions = 4;
     /* Spend the probes inside the feasible range for tight caps. */
@@ -1157,7 +1157,7 @@ long grid_search_sampled(Grid *grid, const Rectangle *sizes,
     long high = bbr->max_height;
     if (low < bbr->min_height)
         low = bbr->min_height;
-    if (low > high)
+    if (!count || low > high)
         return -1;
 
     /* Deep stacks of holes make tall boxes expensive, especially in
@@ -1177,6 +1177,10 @@ long grid_search_sampled(Grid *grid, const Rectangle *sizes,
     long target = grid->min_area;
     int skipped = 0;
     int checked_high = by_width && high > low && high / low < 2;
+    /* A narrow range may have very few good heights. If a full scan
+       would visit at most 128K rectangles, follow placement changes
+       once we have a fit. Divide first to avoid overflowing the product. */
+    int scan_events = checked_high && high - low <= (long)(131072 / count);
     /* With tight bounds the full height often works immediately. */
     if (checked_high) {
         if (try_height(grid, sizes, bbr, high, &best, NULL) < 0)
@@ -1194,7 +1198,7 @@ long grid_search_sampled(Grid *grid, const Rectangle *sizes,
             goto done;
         if (h == high)
             break;
-        long step = h / divisions;
+        long step = scan_events && best.area < LONG_MAX ? 1 : h / divisions;
         if (step < delta)
             step = delta;
         if (step > high - h)
@@ -1211,6 +1215,9 @@ long grid_search_sampled(Grid *grid, const Rectangle *sizes,
             return grid_search_bbox(grid, sizes, bbr);
         return -1;
     }
+
+    if (!skipped)
+        goto done;
 
     /* Refine around each new winner, down to individual units.
        divisions >= 4, so eight steps fit even near LONG_MAX. */
@@ -1253,7 +1260,7 @@ typedef struct {
    Linear probing always finds an empty entry at this load factor. */
 static Edge *edge_for(Edge *edges, long length)
 {
-    size_t i = length % (2 * JOIN_LIMIT);
+    size_t i = (size_t)(length % (2 * JOIN_LIMIT));
     while (edges[i].count && edges[i].length != length)
         i = (i + 1) % (2 * JOIN_LIMIT);
     return edges + i;

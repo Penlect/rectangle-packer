@@ -52,6 +52,8 @@ struct rectangle {
 };
 typedef struct rectangle Rectangle;
 
+/* The skyline and tile joins operate on validated positive sides
+   whose sums and total occupied area fit in long. */
 /* Best skyline area, zero on a miss, or -1 on allocation failure.
    On success, write original-axis positions without reordering sizes. */
 long skyline_pack(Rectangle *sizes, size_t count, long occupied,

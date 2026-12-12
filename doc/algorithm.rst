@@ -332,9 +332,11 @@ bigint approximation. Any density thresholds then refer to the
 rounded dimensions.
 
 Start at the same area lower bound as for small inputs. If the range
-is narrow, try the full height first in width order. Otherwise increase
-height by a fraction of its current value, or by the placement increment
-if larger. This keeps the number of trials per doubling roughly constant.
+is narrow, try the full height first in width order. Once a fit is
+known, a short range can afford a scan of all placement changes.
+For wider searches increase height by a fraction of its current value,
+or by the placement increment if larger. This keeps the number of
+trials per doubling roughly constant.
 Use fewer samples as the number of rectangles grows and more for sets
 with many repeated sizes. Refine the most promising height with smaller
 steps until reaching individual units.
