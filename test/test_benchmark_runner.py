@@ -12,7 +12,7 @@ import time
 import unittest
 from unittest import mock
 
-from benchmark import corpus, provenance, results, runner, suite
+from benchmark import corpus, large_inputs, provenance, results, runner, suite
 from benchmark.publish import _compress_results, publish_benchmark
 from benchmark.storage import new_directory
 
@@ -176,6 +176,26 @@ class TestBenchmarkEvidence(unittest.TestCase):
             runner._validate_positions([(1, 1), (1, 1)], [(-1, 0), (3, 0)], None)
         with self.assertRaises(runner.InvalidPackingError):
             runner._validate_positions([(2, 2)], [(0, 0)], None, max_width=1)
+
+    def test_tall_strip_validation_preserves_axes(self):
+        sizes = [(3, 5), (2, 7)]
+        result = runner._validate_positions(sizes, [(0, 0), (1, 5)], None, 3, 12)
+        self.assertEqual(result, (3, 12, 29 / 36))
+        with self.assertRaises(runner.InvalidPackingError):
+            runner._validate_positions(sizes, [(0, 0), (1, 4)], None, 3, 12)
+
+    def test_large_input_measurement(self):
+        import rpack
+
+        for family in large_inputs.FAMILIES:
+            row = large_inputs.measure(rpack, family, 32, seed=32781, repeat=2)
+            self.assertEqual(len(row["samples_ns"]), 2)
+            if row["placed"] < row["n"]:
+                self.assertEqual(family, "tight")
+                self.assertIsNone(row["density"])
+            else:
+                self.assertGreater(row["density"], 0)
+                self.assertLessEqual(row["density"], 1)
 
     def test_fallback_routes_and_outcomes_are_observed(self):
         jobs = [
