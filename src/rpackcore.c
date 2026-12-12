@@ -408,6 +408,7 @@ static size_t pack_strips(Grid *grid, const Rectangle *sizes, size_t count,
 {
     Strip *cols = grid->strips;
     Strip *sentinel = cols + 1;
+    Strip *first = cols;
     size_t i;
     long delta = *delta_out, width_used = 0;
     cols[0].left = cols[0].skyline = cols[0].largest_hole = 0;
@@ -419,12 +420,18 @@ static size_t pack_strips(Grid *grid, const Rectangle *sizes, size_t count,
         long max_left = grid->width - w, max_bottom = grid->height - h;
         /* The covered strips form [first, past). Splitting shifts only
            the suffix starting at past, so this range stays valid. */
-        Strip *first, *past = NULL;
+        Strip *past = NULL;
         long bottom = 0, right = 0;
 
         if (!grid->exact_events && h < delta)
             delta = h;
-        for (first = cols; first->left <= max_left; ++first) {
+        /* An identical copy cannot start farther left. Those strips
+           still propose the same bottoms, their neighbors only gained
+           obstacles, and we already recorded their height events.
+           A split shifts only strips strictly to the right of first. */
+        if (i && (w != sizes[i - 1].width || h != sizes[i - 1].height))
+            first = cols;
+        for (; first->left <= max_left; ++first) {
             size_t k;
             /* Try only the lowest vertically fitting interval in this
                strip, as in the jump-grid placement rule. */
@@ -1382,7 +1389,7 @@ static void test_height_events(void)
     int trial;
     assert(strips && cells);
     assert(grid_pack_positions(strips, rects, count + 1) == 0);
-    for (trial = 0; trial < 256; ++trial) {
+    for (trial = 0; trial < 512; ++trial) {
         BBoxRestrictions bbr = {1, 15 + trial % 29, 1, 11 + trial % 31, LONG_MAX};
         long h, best = LONG_MAX;
         size_t i;
@@ -1391,6 +1398,10 @@ static void test_height_events(void)
             rects[i].width = 1 + (seed >> 16) % 13;
             seed = 1664525u * seed + 1013904223u;
             rects[i].height = 1 + (seed >> 16) % 11;
+            /* Exercise repeated runs as well as a fresh scan after a
+               change of width or height. */
+            if (trial >= 256 && i % 3)
+                rects[i] = rects[i - 1];
             if (rects[i].width > bbr.min_width)
                 bbr.min_width = rects[i].width;
             if (rects[i].height > bbr.min_height)
