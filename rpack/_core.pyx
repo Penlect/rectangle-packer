@@ -697,6 +697,17 @@ cdef list _pack_impl(sizes, long max_width, long max_height, bint rounded):
         grid.cgrid.exact_events = 0
     else:
         grid.cgrid.min_area = rset.area
+        if rset.area // rset.max_width < rset.max_height:
+            # The widest and tallest pieces must be distinct. They
+            # separate on at least one axis, so extend that dimension
+            # by at least the shortest corresponding side. Both sums
+            # fit in the validated dimension totals.
+            grid.cgrid.min_area = min(
+                safe_bbox_area(rset.max_width + rset.min_width, rset.max_height),
+                safe_bbox_area(rset.max_width, rset.max_height + rset.min_height),
+            )
+            # The geometric limit can be much larger than occupied area.
+            slack = 0
     bbr = BBoxRestrictions(
         min_width=rset.max_width,
         max_width=max_width,

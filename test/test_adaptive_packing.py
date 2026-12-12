@@ -48,6 +48,15 @@ class TestAdaptivePacking(unittest.TestCase):
         sizes = [(i, 101 - i) for i in range(1, 101)]
         self.assertGreater(self.check_layout(sizes), 0.95)
 
+    def test_widest_and_tallest_pieces_need_separate_space(self):
+        sizes = [(200, 3), (2, 195)] + [(2, 3)] * 1022
+        # The two long pieces need at least 202 x 195 or 200 x 198.
+        # All other pieces fit in the empty corner of the smaller box.
+        for oriented in (sizes, [(h, w) for w, h in sizes]):
+            positions = rpack.pack(oriented, 202, 202)
+            self.assertEqual(sorted(rpack.bbox_size(oriented, positions)), [195, 202])
+            self.assertIsNone(rpack.overlapping(oriented, positions))
+
     def test_tallest_first_within_a_width_group(self):
         sizes = [(5, 4), (9, 5), (3, 8), (10, 5)]
         self.check_layout(sizes, 14, 12)

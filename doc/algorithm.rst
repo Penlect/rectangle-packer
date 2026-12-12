@@ -192,6 +192,15 @@ bounds and equal multiplicities for each shape and its transpose, it can
 also omit the second orientation. A packing that reaches the total
 rectangle area already has the smallest possible bounding box.
 
+There is a stronger lower bound when the total area is less than the
+widest side times the tallest side. These sides must belong to different
+pieces. Either the box must accommodate both widths side by side or it
+must accommodate both heights stacked. Add the minimum width in the
+first case and the minimum height in the second. The smaller of the two
+resulting areas is a lower bound. Reaching it proves optimality even
+when the box has empty space. The solver disables density shortcuts
+when using this bound.
+
 
 Feasibility test for one candidate
 ----------------------------------
@@ -309,7 +318,7 @@ Height events for small inputs
 ------------------------------
 
 For fewer than 100 rectangles, the height sweep can start at the larger
-of the tallest rectangle and the total occupied area divided by the
+of the tallest rectangle and the area lower bound divided by the
 maximum width, rounded up. Each trial identifies the earliest box
 height at which a rejected placement could fit above a strip's skyline.
 A proposed rise can be ignored if the rectangle would still intersect a
@@ -343,7 +352,7 @@ steps until reaching individual units.
 
 When the current integer width limit leaves too little area, every
 later width limit is at least as restrictive. Jump to the first height
-that could fit the occupied area at this width. This is especially
+that could reach the lower bound at this width. This is especially
 useful when only a few integer box areas can beat the current result.
 
 Once a complete layout is available, the solver limits the search in

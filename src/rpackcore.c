@@ -915,7 +915,7 @@ static int try_height(Grid *grid, const Rectangle *sizes,
         width = bbr->max_width;
     if (width <= 0 || width < bbr->min_width)
         return 0;
-    /* Integer rounding can leave no box between occupied area and
+    /* Integer rounding can leave no box between the lower bound and
        the incumbent at this height. The width limit never increases,
        so jump to the earliest height that could hold the area. */
     if (width * h < grid->min_area) {
@@ -995,7 +995,7 @@ grid_search_bbox(Grid * grid, const Rectangle * sizes,
     grid->height = bbr->min_height;
     if ((grid->exact_events || bbr->max_height <= COARSE_LOW_DELTA_MIN_HEIGHT) &&
         grid->min_area > 0 && bbr->max_width > 0) {
-        /* No smaller height can hold the occupied area. Starting here
+        /* No smaller height can reach the lower bound. Starting here
            is safe when coarse stepping cannot affect the sweep. */
         long lower = 1 + (grid->min_area - 1) / bbr->max_width;
         if (lower > grid->height)
@@ -1034,7 +1034,7 @@ grid_search_bbox(Grid * grid, const Rectangle * sizes,
             improved = 1;
             assert(area < bbr->max_area);
             if (area <= grid->min_area) {
-                /* Occupied rectangle area is a geometric lower bound. */
+                /* The geometric lower bound has been reached. */
                 goto done;
             }
         }
@@ -1177,7 +1177,7 @@ long grid_search_sampled(Grid *grid, const Rectangle *sizes,
         /* With at most half a percentage point to gain, a short
            sweep usually suffices. Keep the finer search for tight
            bounds and for repeated pieces, which are cheap to place. */
-        if (count >= 1024 && !repeated && high / low >= 2 &&
+        if (slack && count >= 1024 && !repeated && high / low >= 2 &&
             best.area - target <= target / 199) {
             factor = 4;
             if (divisions > 8)
