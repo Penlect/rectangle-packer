@@ -2,6 +2,18 @@
 Changelog
 =========
 
+Unreleased
+==========
+
+* Speed up large calls to ``rpack.pack()`` with a best-fit skyline and
+  an adaptive search for the enclosing box. Large grids also reserve
+  less memory up front. See :doc:`large-input-performance` for measurements.
+* Find more layouts under tight bounds by trying additional orders
+  and joining pieces along matching edges when the usual search fails.
+* The API and input order are unchanged. Coordinates, box shape and
+  density can change. Set both ``max_width`` and ``max_height`` when both
+  dimensions matter. A failed search can still miss a feasible layout.
+
 Version 2.2.0 (2026-12-12)
 ==========================
 

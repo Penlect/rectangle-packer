@@ -63,6 +63,7 @@ discussion at stackoverflow_.
    algorithm
    benchmarks
    small-input-performance
+   large-input-performance
    changelog
 
 .. |PyPI-Versions| image:: https://img.shields.io/pypi/pyversions/rectangle-packer.svg
