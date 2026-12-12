@@ -231,6 +231,12 @@ to generate coordinates in input order.
 If the whole user box has less area than the rectangles, the solver
 can go directly to the final partial-result trial.
 
+There is a second way to prove a box too small. For a box of width
+``W`` and height ``H``, consider the pieces wider than ``W / (k + 1)``.
+At most ``k`` of them can cross any horizontal line, so the sum of
+their heights cannot exceed ``k * H``. The solver checks both axes for
+``k`` from 1 to 4 before running the general search.
+
 
 Retries for tight boxes
 -----------------------

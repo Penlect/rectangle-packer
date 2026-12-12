@@ -15,6 +15,9 @@ from cpython.mem cimport PyMem_Malloc, PyMem_Free
 
 DEF NO_POSITION = -1
 
+cdef enum:
+    SLICE_LIMIT = 4
+
 
 class PackingImpossibleError(Exception):
     """Packing rectangles is impossible with imposed restrictions.
@@ -261,6 +264,42 @@ cdef class RectangleSet:
         self.sum_width, self.sum_height = self.sum_height, self.sum_width
         self.min_width, self.min_height = self.min_height, self.min_width
         self.max_width, self.max_height = self.max_height, self.max_width
+
+    cdef bint exceeds_bounds(self, long width, long height) noexcept:
+        cdef:
+            long columns[SLICE_LIMIT + 1]
+            long rows[SLICE_LIMIT + 1]
+            long k, vertical = 0, horizontal = 0
+            size_t i
+            Rectangle *r
+        if self.sum_width <= width or self.sum_height <= height:
+            return False
+        if (self.area - 1) // width >= height:
+            return True
+        if (self.max_width <= width // (SLICE_LIMIT + 1) and
+                self.max_height <= height // (SLICE_LIMIT + 1)):
+            return False
+        # At most k pieces wider than width / (k + 1) can cross the
+        # same horizontal line. Their combined heights cannot exceed
+        # k times the box height. Check both axes for small k.
+        for k in range(1, SLICE_LIMIT + 1):
+            columns[k] = rows[k] = 0
+        for i in range(self.length):
+            r = &self.rectangles[i]
+            k = width // r.width
+            if k <= SLICE_LIMIT:
+                columns[k] += r.height
+            k = height // r.height
+            if k <= SLICE_LIMIT:
+                rows[k] += r.width
+        for k in range(1, SLICE_LIMIT + 1):
+            vertical += columns[k]
+            horizontal += rows[k]
+            # Avoid forming k * height or k * width near LONG_MAX.
+            if ((vertical - 1) // k >= height or
+                    (horizontal - 1) // k >= width):
+                return True
+        return False
 
     cdef bint height_order_matches_width(self) noexcept:
         cdef size_t i
@@ -564,7 +603,7 @@ cdef list _pack_impl(sizes, long max_width, long max_height, bint preserve_searc
         long slack = 0
         int axis, order
         bint same_order, symmetric
-        bint use_skyline = False, sampled = False, many_layers
+        bint use_skyline = False, sampled = False, many_layers, impossible = False
         bint transposed = False, by_width = False
         bint best_transposed = True, best_by_width = True
         BBoxRestrictions bbr
@@ -620,7 +659,8 @@ cdef list _pack_impl(sizes, long max_width, long max_height, bint preserve_searc
         accept_dense = sampled and (n >= 1024 or rset.area >= 1024 * 1024)
         if accept_dense:
             slack = rset.area // 999
-        if many_layers and (rset.area - 1) // max_width < max_height:
+        impossible = rset.exceeds_bounds(max_width, max_height)
+        if many_layers and not impossible:
             with nogil:
                 area = skyline_pack(rset.rectangles, rset.length, rset.area,
                                     max_width, max_height)
@@ -650,8 +690,8 @@ cdef list _pack_impl(sizes, long max_width, long max_height, bint preserve_searc
     # strategy in the full user box to recover its valid input prefix.
     best_w = max_height
     best_h = max_width
-    if not preserve_search and (rset.area - 1) // max_width >= max_height:
-        # Too little space even without gaps. Go straight to the same
+    if impossible:
+        # The pieces cannot all fit. Go straight to the same
         # prefix replay as after four failed searches.
         rset.sort_by_height()
         rset.rotate_all()

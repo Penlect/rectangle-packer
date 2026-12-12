@@ -88,7 +88,7 @@ class TestAdaptivePacking(unittest.TestCase):
         sizes = [(side(), side()) for _ in range(850)]
         self.check_layout(sizes, 4177, 4177)
 
-    def test_partial_prefix_after_sampled_search(self):
+    def test_too_many_wide_pieces(self):
         # There is enough area, but two six-wide pieces cannot share
         # a row. The original transposed replay fits 130 of them.
         sizes = [(6, 2)] * 200 + [(1, 1)] * 100
@@ -96,6 +96,26 @@ class TestAdaptivePacking(unittest.TestCase):
             rpack.pack(sizes, 10, 260)
         self.assertEqual(caught.exception.args,
                          ("Partial result", [(0, 2 * i) for i in range(130)]))
+
+    def test_two_pieces_across(self):
+        # Nine 4 x 2 pieces cannot fit in 11 x 8, even with area to
+        # spare. At width 12 they can be placed three across.
+        sizes = [(4, 2)] * 9 + [(1, 1)] * 6
+        swapped = [(h, w) for w, h in sizes]
+        for pieces, tight, loose in ((sizes, (11, 8), (12, 8)),
+                                     (swapped, (8, 11), (8, 12))):
+            with self.assertRaises(rpack.PackingImpossibleError) as caught:
+                rpack.pack(pieces, *tight)
+            self.assertEqual(len(caught.exception.args[1]), 8)
+            self.check_layout(pieces, *loose)
+
+    def test_partial_prefix_after_sampled_search(self):
+        sizes = [(5, 5)] * 200 + [(6, 4)] * 100
+        with self.assertRaises(rpack.PackingImpossibleError) as caught:
+            rpack.pack(sizes, 10, 740)
+        expected = [(5 * (i % 2), 5 * (i // 2)) for i in range(200)]
+        expected.extend((0, 500 + 4 * i) for i in range(60))
+        self.assertEqual(caught.exception.args, ("Partial result", expected))
 
     def test_refine_large_heights(self):
         limit = (1 << (8 * ctypes.sizeof(ctypes.c_long) - 1)) - 1
