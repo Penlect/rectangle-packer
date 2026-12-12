@@ -366,6 +366,11 @@ threshold, it activates coarse stepping:
 * growth is capped by a maximum coarse-step limit,
 * larger raw ``delta`` values require longer streaks before activation.
 
+When no placement can change until beyond the largest coarse step,
+the sweep jumps directly to the next possible change. This prevents
+a short rectangle from forcing tiny increments in a box with very
+tall pieces. The rule also applies on the rounded bigint path.
+
 In practice, this means:
 
 * very low ``delta`` stalls are escaped quickly,

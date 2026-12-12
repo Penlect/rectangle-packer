@@ -410,7 +410,7 @@ static size_t pack_strips(Grid *grid, const Rectangle *sizes, size_t count,
     Strip *sentinel = cols + 1;
     Strip *first = cols;
     size_t i;
-    long delta = *delta_out, width_used = 0;
+    long delta = *delta_out, width_used = 0, shortest = LONG_MAX;
     cols[0].left = cols[0].skyline = cols[0].largest_hole = 0;
     cols[0].count = 0;
     sentinel->left = grid->width;
@@ -423,8 +423,8 @@ static size_t pack_strips(Grid *grid, const Rectangle *sizes, size_t count,
         Strip *past = NULL;
         long bottom = 0, right = 0;
 
-        if (!grid->exact_events && h < delta)
-            delta = h;
+        if (h < shortest)
+            shortest = h;
         /* An identical copy cannot start farther left. Those strips
            still propose the same bottoms, their neighbors only gained
            obstacles, and we already recorded their height events.
@@ -509,6 +509,12 @@ static size_t pack_strips(Grid *grid, const Rectangle *sizes, size_t count,
         if (right > width_used)
             width_used = right;
     }
+    /* Retain the conservative height increment near placement changes.
+       When the next event is farther away than even the largest coarse
+       step, jumping to it is safe. A single short rectangle would
+       otherwise force repeated scans across arbitrarily large spans. */
+    if (!grid->exact_events && delta <= COARSE_STEP_MAX && shortest < delta)
+        delta = shortest;
     *delta_out = delta;
     *width_out = width_used;
     return i;
@@ -1782,6 +1788,24 @@ static void test_grid_search_failure(int use_strips)
     grid_free(grid);
 }
 
+static void test_distant_height_event(void)
+{
+    const long tall = LONG_MAX / 8;
+    Rectangle sizes[] = {
+        {.width = 3, .height = 1}, {.width = 2, .height = tall},
+        {.width = 2, .height = tall}
+    };
+    Grid *grid = packing_grid_alloc(4, 3, tall + 1);
+    assert(grid);
+    grid->exact_events = 0;
+    /* A unit-high first piece must not force tiny steps. The other
+       two cannot share a row, so nothing changes until 2*tall + 1. */
+    long delta;
+    assert(grid_try_pack(grid, sizes, LONG_MAX, &delta, NULL) == 0);
+    assert(delta == tall);
+    grid_free(grid);
+}
+
 static void test_sampled_height_jump(void)
 {
     Rectangle sizes[] = {
@@ -1882,6 +1906,7 @@ int main(void)
         test_grid_search_keeps_success_after_failure(use_strips);
         test_grid_search_failure(use_strips);
     }
+    test_distant_height_event();
     test_sampled_height_jump();
     printf("GRID SEARCH: PASSED\n");
     test_skyline();
