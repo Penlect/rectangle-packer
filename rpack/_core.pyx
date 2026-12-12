@@ -338,14 +338,15 @@ cdef class RectangleSet:
     cdef void sort_by_height(self) nogil:
         qsort(<void*>(self.rectangles), self.length, sizeof(Rectangle), rectangle_height_cmp)
 
-    cdef void group_by_width(self, long step) noexcept nogil:
+    cdef void retry_order(self, long step) noexcept nogil:
         # Only used when no layout has succeeded. Reuse the unwritten
-        # x coordinates for sort keys, starting with the widest group.
+        # x coordinates for sort keys. A zero step tries narrow pieces
+        # first. Otherwise try the widest group first.
         cdef size_t i
         cdef Rectangle *r
         for i in range(self.length):
             r = &self.rectangles[i]
-            r.x = (self.max_width - r.width) // step
+            r.x = (self.max_width - r.width) // step if step else r.width
         qsort(self.rectangles, self.length, sizeof(Rectangle), width_group_cmp)
 
     cdef void sort_by_area(self) nogil:
@@ -424,30 +425,38 @@ cdef class Grid:
             raise MemoryError("Failed to grow gap storage")
         return placed
 
-    cdef list retry_groups(self, RectangleSet rset, long width, long height):
-        # Enter in the final, transposed orientation. Try the entire
-        # box, using height order within progressively narrower groups.
+    cdef list retry_orders(self, RectangleSet rset, long width, long height):
+        # Enter in the final, transposed orientation. Try narrow pieces
+        # first, then height order within progressively narrower groups.
         cdef long root = math.isqrt(rset.length)
-        cdef long step, previous
+        cdef long step, previous, w, h, area, best = LONG_MAX
         cdef int axis, scale
+        cdef list result = None
         for axis in range(2):
-            previous = 0
-            for scale in range(1, 5):
-                step = 1 + (rset.max_width - 1) // (root * scale)
+            previous = -1
+            for scale in range(5):
+                step = 1 + (rset.max_width - 1) // (root * scale) if scale else 0
                 if step == 1:  # Ordinary width order was already tried.
                     break
                 if step == previous:
                     continue
                 previous = step
                 with nogil:
-                    rset.group_by_width(step)
+                    rset.retry_order(step)
                 if self.pack(rset, width, height) == <Py_ssize_t>rset.length:
-                    return rset.positions(rset.length, axis == 0)
+                    w, h = rset.bbox_size()
+                    area = safe_bbox_area(w, h)
+                    if result is None or area < best:
+                        result = rset.positions(rset.length, axis == 0)
+                        best = area
+                        if area == rset.area:
+                            return result
             rset.rotate_all()
             width, height = height, width
         # Restore the order used to recover the partial input prefix.
-        rset.sort_by_width()
-        return None
+        if result is None:
+            rset.sort_by_width()
+        return result
 
 
 cdef list pack_pair(RectangleSet rset, long max_width, long max_height):
@@ -747,7 +756,7 @@ cdef list _pack_impl(sizes, long max_width, long max_height, bint preserve_searc
             rset.sort_by_height()
     if (not preserve_search and bbr.max_area == LONG_MAX and n <= 2048 and
             rset.area // best_w < best_h):
-        positions = grid.retry_groups(rset, best_w, best_h)
+        positions = grid.retry_orders(rset, best_w, best_h)
         if positions is not None:
             return positions
     placed = grid.pack(rset, best_w, best_h)

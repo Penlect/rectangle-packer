@@ -53,6 +53,10 @@ class TestAdaptivePacking(unittest.TestCase):
         self.check_layout(sizes, 14, 12)
         self.check_layout([(h, w) for w, h in sizes], 12, 14)
 
+    def test_narrowest_first_in_a_tight_box(self):
+        sizes = [(8, 7), (1, 8), (4, 6), (10, 1), (8, 3), (2, 9), (5, 6)]
+        self.check_layout(sizes, 22, 9)
+
     def test_join_matching_edges_in_a_tight_box(self):
         # A 16-wide strip above two columns of widths 7 and 9.
         # The four grid orders all leave a piece out.
