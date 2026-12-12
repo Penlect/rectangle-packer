@@ -444,26 +444,23 @@ static size_t pack_strips(Grid *grid, const Rectangle *sizes, size_t count,
             } else {
                 bottom = first->skyline;
                 if (bottom > max_bottom) {
-                    /* Until the box reaches skyline+h this column rejects
-                       the same rectangle. An overflowing event is beyond
-                       every representable candidate height. */
-                    if (bottom <= LONG_MAX - h) {
-                        long shortfall = bottom + h - grid->height;
-                        if (shortfall < delta) {
-                            /* The new rectangle would extend above every
-                               existing skyline. Check whether a higher
-                               neighbor blocks it even after this rise. */
-                            const Strip *neighbor = first + 1;
-                            long candidate_right = first->left + w;
-                            if (grid->exact_events) {
-                                while (neighbor->left < candidate_right &&
-                                       neighbor->skyline <= bottom)
-                                    ++neighbor;
-                            }
-                            if (!grid->exact_events ||
-                                neighbor->left >= candidate_right)
-                                delta = shortfall;
+                    /* The skyline never exceeds grid->height, so the
+                       shortfall is at most h even if bottom+h overflows.
+                       Check the event height only if it can lower delta. */
+                    long shortfall = bottom - max_bottom;
+                    if (shortfall < delta && bottom <= LONG_MAX - h) {
+                        /* A higher neighbor can still block this piece
+                           after the proposed rise. */
+                        const Strip *neighbor = first + 1;
+                        long candidate_right = first->left + w;
+                        if (grid->exact_events) {
+                            while (neighbor->left < candidate_right &&
+                                   neighbor->skyline <= bottom)
+                                ++neighbor;
                         }
+                        if (!grid->exact_events ||
+                            neighbor->left >= candidate_right)
+                            delta = shortfall;
                     }
                     continue;
                 }
@@ -476,7 +473,9 @@ static size_t pack_strips(Grid *grid, const Rectangle *sizes, size_t count,
             if (past->left >= right)
                 break;
         }
-        if (first->left > max_left)
+        /* No strip offered a starting height, or no candidate
+           could extend across the full width of the rectangle. */
+        if (!past || first->left > max_left)
             break;
 
         if (positions != NULL) {
@@ -1827,6 +1826,23 @@ static void test_distant_height_event(void)
     grid_free(grid);
 }
 
+static void test_height_event_at_long_max(void)
+{
+    Rectangle sizes[] = {
+        {.width = 1, .height = LONG_MAX - 4}, {.width = 1, .height = 4}
+    };
+    Grid *grid = packing_grid_alloc(3, 1, LONG_MAX - 3);
+    long delta;
+    assert(grid);
+    assert(grid_try_pack(grid, sizes, LONG_MAX, &delta, NULL) == 0);
+    assert(delta == 3);
+    /* A rise to LONG_MAX + 1 is outside the search range. */
+    sizes[1].height = 5;
+    assert(grid_try_pack(grid, sizes, LONG_MAX, &delta, NULL) == 0);
+    assert(delta == LONG_MAX);
+    grid_free(grid);
+}
+
 static void test_sampled_height_jump(void)
 {
     Rectangle sizes[] = {
@@ -1941,6 +1957,7 @@ int main(void)
         test_grid_search_failure(use_strips);
     }
     test_distant_height_event();
+    test_height_event_at_long_max();
     test_sampled_height_jump();
     printf("GRID SEARCH: PASSED\n");
     test_skyline();
