@@ -986,9 +986,10 @@ grid_search_bbox(Grid * grid, const Rectangle * sizes,
 
     area = bbr->max_area;
     grid->height = bbr->min_height;
-    if (grid->exact_events && grid->min_area > 0 && bbr->max_width > 0) {
+    if ((grid->exact_events || bbr->max_height <= COARSE_LOW_DELTA_MIN_HEIGHT) &&
+        grid->min_area > 0 && bbr->max_width > 0) {
         /* No smaller height can hold the occupied area. Starting here
-           is safe for exact events, but would shift a coarse sweep. */
+           is safe when coarse stepping cannot affect the sweep. */
         long lower = 1 + (grid->min_area - 1) / bbr->max_width;
         if (lower > grid->height)
             grid->height = lower;
@@ -1159,14 +1160,18 @@ long grid_search_sampled(Grid *grid, const Rectangle *sizes,
 
     long divisions = sample_divisions(sizes, count, by_width, low, high);
     long target = grid->min_area;
+    int skipped = 0;
+    int checked_high = by_width && high > low && high / low < 2;
     /* With tight bounds the full height often works immediately. */
-    if (by_width && high > low && high / low < 2) {
+    if (checked_high) {
         if (try_height(grid, sizes, bbr, high, &best, NULL) < 0)
             return GRID_SEARCH_NO_MEMORY;
         if (best.height && best.area - target <= slack)
             goto done;
     }
     for (long h = low; bbr->min_width <= (best.area - 1) / h;) {
+        if (checked_high && h == high)
+            break;
         long delta = 1;
         if (try_height(grid, sizes, bbr, h, &best, &delta) < 0)
             return GRID_SEARCH_NO_MEMORY;
@@ -1179,12 +1184,15 @@ long grid_search_sampled(Grid *grid, const Rectangle *sizes,
             step = delta;
         if (step > high - h)
             step = high - h;
+        if (step > delta)
+            skipped = 1;
         h += step;
     }
     if (!best.height) {
-        /* Sampling must not lose a feasible result. With no incumbent,
-           retry this order using the established height sequence. */
-        if (bbr->max_area == LONG_MAX && low < high)
+        /* Only a step larger than delta can miss a placement change.
+           If that happened and there is no complete packing, retry
+           this order using the established height sequence. */
+        if (skipped && bbr->max_area == LONG_MAX)
             return grid_search_bbox(grid, sizes, bbr);
         return -1;
     }
@@ -1618,7 +1626,7 @@ static void test_height_events(void)
     assert(grid_pack_positions(strips, rects, count + 1) == 0);
     for (trial = 0; trial < 512; ++trial) {
         BBoxRestrictions bbr = {1, 15 + trial % 29, 1, 11 + trial % 31, LONG_MAX};
-        long h, best = LONG_MAX;
+        long h, occupied = 0, best = LONG_MAX;
         size_t i;
         for (i = 0; i < count; ++i) {
             seed = 1664525u * seed + 1013904223u;
@@ -1629,6 +1637,7 @@ static void test_height_events(void)
                change of width or height. */
             if (trial >= 256 && i % 3)
                 rects[i] = rects[i - 1];
+            occupied += rects[i].width * rects[i].height;
             if (rects[i].width > bbr.min_width)
                 bbr.min_width = rects[i].width;
             if (rects[i].height > bbr.min_height)
@@ -1642,10 +1651,19 @@ static void test_height_events(void)
                 width * h < best)
                 best = width * h;
         }
-        if (grid_search_bbox(strips, rects, &bbr) < 0)
-            assert(best == LONG_MAX);
-        else
-            assert(strips->width * strips->height == best);
+        /* The small height range puts every potential change within
+           the sampling budget. Both schedules should match a sweep of
+           all integer heights, even with conservative strip events. */
+        strips->min_area = occupied;
+        for (int mode = 0; mode < 4; ++mode) {
+            strips->exact_events = mode == 0;
+            long result = mode < 2 ? grid_search_bbox(strips, rects, &bbr)
+                                   : grid_search_sampled(strips, rects, &bbr, mode == 3, 0);
+            if (result < 0)
+                assert(best == LONG_MAX);
+            else
+                assert(strips->width * strips->height == best);
+        }
     }
     grid_free(cells);
     grid_free(strips);

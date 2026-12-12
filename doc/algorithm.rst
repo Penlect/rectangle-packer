@@ -337,9 +337,9 @@ Once a complete layout is available, the solver can limit height-order
 trials on tall boxes or omit them for very large sets. A sampled grid
 result with at least 99.9% density can end the search early under the
 same input conditions as the skyline shortcut. Sampling
-can miss a denser layout. If a sweep misses every fit and the solver
-has no complete layout yet, it retries that order with the previous
-coarse schedule whenever more than one height could fit.
+can miss a denser layout. If a sweep skips potential placement changes
+and finds no fit, the solver retries that order with the previous
+coarse schedule unless a complete layout is already available.
 
 Why acceleration is needed
 --------------------------
