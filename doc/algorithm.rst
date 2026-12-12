@@ -230,8 +230,15 @@ If the whole user box has less area than the rectangles, the solver
 can go directly to the final partial-result trial.
 
 
-Reconstructing a tiled rectangle
----------------------------------
+Retries for tight boxes
+-----------------------
+
+If no strategy finds a fit and the bounds leave some unused area, try
+the full box with groups of similar widths. Process the widest group
+first and place the tallest pieces first within each group. Start with
+about the square root of the piece count in groups and try up to four
+group sizes in each orientation. This retry runs only for inputs with
+at most 2,048 rectangles.
 
 When the ordinary search fails despite having enough area, the solver
 can try to reverse a series of straight cuts. Two pieces of equal width
