@@ -658,6 +658,11 @@ cdef list _pack_impl(sizes, long max_width, long max_height, bint preserve_searc
         else:
             rset.sort_by_height()
     placed = grid.pack(rset, best_w, best_h)
+    if placed < n and not preserve_search:
+        # A failed replay still holds the valid input prefix.
+        with nogil:
+            if join_tiles(rset.rectangles, rset.length, best_w, best_h):
+                placed = rset.length
     return rset.positions(placed, best_transposed)
 
 

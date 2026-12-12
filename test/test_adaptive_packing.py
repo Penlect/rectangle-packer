@@ -48,6 +48,23 @@ class TestAdaptivePacking(unittest.TestCase):
         sizes = [(i, 101 - i) for i in range(1, 101)]
         self.assertGreater(self.check_layout(sizes), 0.95)
 
+    def test_join_matching_edges_in_a_tight_box(self):
+        # A 16-wide strip above two columns of widths 7 and 9.
+        # The four grid orders all leave a piece out.
+        sizes = [(3, 9), (7, 4), (6, 9), (9, 5), (7, 10), (16, 5)]
+        for scale in (1, 256):  # also exercise colliding edge lengths
+            tiles = [(w * scale, h * scale) for w, h in sizes]
+            self.assertEqual(self.check_layout(tiles, 16 * scale, 19 * scale), 1)
+            swapped = [(h, w) for w, h in reversed(tiles)]
+            self.assertEqual(self.check_layout(swapped, 19 * scale, 16 * scale), 1)
+
+    def test_incomplete_joins_leave_the_prefix_unchanged(self):
+        sizes = [(5, 5), (5, 5), (6, 4), (6, 4)]
+        with self.assertRaises(rpack.PackingImpossibleError) as caught:
+            rpack.pack(sizes, 10, 10)
+        self.assertEqual(caught.exception.args,
+                         ("Partial result", [(0, 0), (5, 0), (0, 5)]))
+
     def test_grid_can_improve_on_the_skyline(self):
         rng = random.Random(18172)
         sizes = []

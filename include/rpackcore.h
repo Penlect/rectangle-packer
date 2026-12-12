@@ -57,6 +57,9 @@ typedef struct rectangle Rectangle;
 long skyline_pack(Rectangle *sizes, size_t count, long occupied,
                   long max_width, long max_height);
 
+/* Join along equal edges. Only write positions on complete success. */
+int join_tiles(Rectangle *sizes, size_t count, long width, long height);
+
 // BBoxRestrictions
 struct bbox_restrictions {
     long min_width;

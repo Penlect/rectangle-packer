@@ -1204,6 +1204,115 @@ long grid_search_sampled(Grid *grid, const Rectangle *sizes,
     return best.height;
 }
 
+/* Try to reconstruct a rectangle made of guillotine cuts. Each join
+   removes one block by attaching it to another along a common edge.
+   Limit the pair search to small inputs and keep all scratch on the
+   stack. No partial reconstruction may replace the ordinary prefix. */
+#define JOIN_LIMIT 128
+typedef struct {
+    long side[2], offset[2];
+    int parent;
+} Block;
+
+typedef struct {
+    long length;
+    int count, head;
+} Edge;
+
+/* Each table maps a side length to a list of blocks with that side.
+   Linear probing always finds an empty entry at this load factor. */
+static Edge *edge_for(Edge *edges, long length)
+{
+    size_t i = length % (2 * JOIN_LIMIT);
+    while (edges[i].count && edges[i].length != length)
+        i = (i + 1) % (2 * JOIN_LIMIT);
+    return edges + i;
+}
+
+int join_tiles(Rectangle *sizes, size_t count, long width, long height)
+{
+    Block blocks[JOIN_LIMIT];
+    const long limit[] = {width, height};
+    if (count < 2 || count > JOIN_LIMIT)
+        return 0;
+    int n = (int)count;
+    for (int i = 0; i < n; ++i)
+        blocks[i] = (Block){{sizes[i].width, sizes[i].height}, {0, 0}, i};
+
+    for (int remaining = n; remaining > 1; --remaining) {
+        int first = -1, second = -1, axis = 0, best = INT_MAX;
+        long best_area = 0;
+        /* Rebuild after each join to reflect the new lengths. */
+        Edge sides[2][2 * JOIN_LIMIT] = {0};
+        int next[JOIN_LIMIT][2];
+        for (int i = n - 1; i >= 0; --i) {
+            Block *b = &blocks[i];
+            if (b->parent != i)
+                continue;
+            for (int d = 0; d < 2; ++d) {
+                Edge *e = edge_for(sides[d], b->side[d]);
+                e->length = b->side[d];
+                next[i][d] = e->count ? e->head : -1;
+                e->head = i;
+                ++e->count;
+            }
+        }
+
+        for (int i = 0; i < n; ++i) {
+            Block *a = &blocks[i];
+            if (a->parent != i)
+                continue;
+            for (int d = 0; d < 2; ++d) {
+                int shared = 1 - d;
+                if (next[i][shared] < 0)
+                    continue;
+                int partners = edge_for(sides[shared], a->side[shared])->count;
+                int p = edge_for(sides[d], a->side[d])->count;
+                for (int j = next[i][shared]; j >= 0; j = next[j][shared]) {
+                    Block *b = &blocks[j];
+                    /* Both length and area are sums over disjoint
+                       pieces, bounded by the validated input totals. */
+                    long length = a->side[d] + b->side[d];
+                    if (length > limit[d])
+                        continue;
+                    /* Prefer pairs with few alternatives. Favor using
+                       isolated sides and making a new side that matches
+                       a boundary or the next possible partner. */
+                    int q = edge_for(sides[d], b->side[d])->count;
+                    int isolated = (p == 1) + (q == 1);
+                    int matches = (length == limit[d]) +
+                                  (edge_for(sides[d], length)->count != 0);
+                    int cost = partners + (p + q) / 2 - 2 * (isolated + matches);
+                    long area = length * a->side[shared];
+                    if (cost < best || (cost == best && area > best_area)) {
+                        first = i;
+                        second = j;
+                        axis = d;
+                        best = cost;
+                        best_area = area;
+                    }
+                }
+            }
+        }
+        if (first < 0)
+            return 0;
+        Block *a = &blocks[first], *b = &blocks[second];
+        b->parent = first;
+        b->offset[axis] = a->side[axis];
+        a->side[axis] += b->side[axis];
+    }
+
+    /* Higher indices always attach to lower ones. Each parent has
+       its final coordinates before we visit its children. */
+    sizes[0].x = sizes[0].y = 0;
+    for (int i = 1; i < n; ++i) {
+        const Block *b = &blocks[i];
+        sizes[i].x = sizes[b->parent].x + b->offset[0];
+        sizes[i].y = sizes[b->parent].y + b->offset[1];
+    }
+    return 1;
+}
+
 /* ==========
  * TEST CASES
  * ==========

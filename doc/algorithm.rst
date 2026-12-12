@@ -229,6 +229,23 @@ to generate coordinates in input order.
 If the whole user box has less area than the rectangles, the solver
 can go directly to the final partial-result trial.
 
+
+Reconstructing a tiled rectangle
+---------------------------------
+
+When the ordinary search fails despite having enough area, the solver
+can try to reverse a series of straight cuts. Two pieces of equal width
+can form one taller block. Two of equal height can form one wider block.
+The solver prefers pieces with few possible partners and joins that
+create a side matching another block or a box boundary. Ties favor the
+larger combined area.
+
+The solver records each join as an offset from one block to its parent.
+It writes coordinates only if the pieces form a single rectangle within
+the bounds. Otherwise the grid's partial result remains intact. This
+greedy retry is limited to 128 pieces because the set of possible pairs
+can be large and changes after every join.
+
 The cell-level C interface retains its linked row and column lists and
 jump matrix. It also supplies an independent reference for tests of the
 strip representation.
