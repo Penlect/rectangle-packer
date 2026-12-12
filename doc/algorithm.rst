@@ -351,7 +351,11 @@ very tall boxes where each strip can contain many holes. In width order
 it explores up to 32 times the starting height. Sets with at least four
 copies per distinct size on average keep the full range in this order.
 In height order the search stops at eight times the starting height
-and can be omitted for very large sets or deep stacks.
+and can be omitted for very large sets or deep stacks. With at least
+1,024 pieces and a known layout at 99.5% density or better, the solver
+can restrict both orders to four times the starting height and use
+fewer samples. Tight height ranges and repeated sizes retain their
+finer search.
 
 A sampled grid result with at least 99.9% density can end the search
 early under the same input conditions as the skyline shortcut. Sampling

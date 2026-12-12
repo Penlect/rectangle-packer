@@ -1165,16 +1165,25 @@ long grid_search_sampled(Grid *grid, const Rectangle *sizes,
        packing. Width order for repeated shapes can still benefit from
        the full range. */
     int repeated = many_repeats(sizes, count);
+    long target = grid->min_area;
+    long divisions = sample_divisions(count, by_width, repeated, low, high);
     if (best.area < LONG_MAX) {
         if (!by_width && (low / bbr->min_height >= 4 || count > 4096))
             return -1;
         long factor = by_width ? 32 : 8;
+        /* With at most half a percentage point to gain, a short
+           sweep usually suffices. Keep the finer search for tight
+           bounds and for repeated pieces, which are cheap to place. */
+        if (count >= 1024 && !repeated && high / low >= 2 &&
+            best.area - target <= target / 199) {
+            factor = 4;
+            if (divisions > 8)
+                divisions = 8;
+        }
         if ((!by_width || !repeated) && high / low >= factor)
             high = factor * low;
     }
 
-    long divisions = sample_divisions(count, by_width, repeated, low, high);
-    long target = grid->min_area;
     int skipped = 0;
     int checked_high = by_width && high > low && high / low < 2;
     /* A narrow range may have very few good heights. If a full scan
