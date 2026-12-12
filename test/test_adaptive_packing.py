@@ -1,5 +1,8 @@
 """Check layouts across the skyline and grid search paths."""
 
+import ctypes
+import math
+import random
 import unittest
 
 import rpack
@@ -44,6 +47,44 @@ class TestAdaptivePacking(unittest.TestCase):
     def test_fixed_perimeter(self):
         sizes = [(i, 101 - i) for i in range(1, 101)]
         self.assertGreater(self.check_layout(sizes), 0.95)
+
+    def test_grid_can_improve_on_the_skyline(self):
+        rng = random.Random(18172)
+        sizes = []
+        for _ in range(768):
+            length, thickness = rng.randint(25, 800), rng.randint(1, 8)
+            sizes.append((length, thickness) if rng.random() < 0.5
+                         else (thickness, length))
+        self.assertGreater(self.check_layout(sizes), 0.98)
+
+    def test_retry_after_sampled_heights_miss_a_tight_box(self):
+        rng = random.Random(4186)
+
+        def side():
+            return round(math.exp(rng.uniform(0, math.log(1000))))
+
+        sizes = [(side(), side()) for _ in range(850)]
+        self.check_layout(sizes, 4177, 4177)
+
+    def test_partial_prefix_after_sampled_search(self):
+        # There is enough area, but two six-wide pieces cannot share
+        # a row. The original transposed replay fits 130 of them.
+        sizes = [(6, 2)] * 200 + [(1, 1)] * 100
+        with self.assertRaises(rpack.PackingImpossibleError) as caught:
+            rpack.pack(sizes, 10, 260)
+        self.assertEqual(caught.exception.args,
+                         ("Partial result", [(0, 2 * i) for i in range(130)]))
+
+    def test_refine_large_heights(self):
+        limit = (1 << (8 * ctypes.sizeof(ctypes.c_long) - 1)) - 1
+        side = limit // 5
+        sizes = [(1, side), (2, side)] + [(1, 1)] * 1022
+        for oriented, bounds in ((sizes, (2, limit)),
+                                 ([(h, w) for w, h in sizes], (limit, 2))):
+            positions = rpack.pack(oriented, *bounds)
+            self.assertEqual(len(positions), len(oriented))
+            self.assertIsNone(rpack.overlapping(oriented, positions))
+            self.assertEqual(sorted(rpack.bbox_size(oriented, positions)), [2, 2 * side])
 
     def test_exact_bigint_scaling(self):
         sizes = [(950 + 7 * i % 51, 950 + 13 * i % 51) for i in range(256)]

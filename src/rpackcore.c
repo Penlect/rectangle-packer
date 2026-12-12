@@ -894,15 +894,37 @@ size_t grid_pack_positions(Grid *grid, Rectangle *sizes, size_t count)
     return i;
 }
 
+typedef struct {
+    long width, height, area;
+} Box;
+
+/* Test one height against an exclusive area bound. The width limit
+   guarantees that even the largest successful product fits in long. */
+static int try_height(Grid *grid, const Rectangle *sizes,
+                      const BBoxRestrictions *bbr, long h, Box *best, long *delta)
+{
+    long width = (best->area - 1) / h;
+    if (width > bbr->max_width)
+        width = bbr->max_width;
+    if (width < bbr->min_width)
+        return 0;
+    grid->width = width;
+    grid->height = h;
+    long used;
+    int success = grid_try_pack(grid, sizes, bbr->max_height, delta, &used);
+    if (success > 0)
+        *best = (Box){used, h, used * h};
+    return success;
+}
+
 static int
 grid_refine_neighborhood(Grid * grid, const Rectangle * sizes,
                          const BBoxRestrictions * bbr, long *best_area,
                          long *best_h, long *best_w,
                          long radius)
 {
-    long h_start, h_stop, h, width_limit, candidate_area;
-    long delta_unused = 0, grid_w = 0;
-    int success = 0;
+    long h_start, h_stop, h;
+    Box best = {*best_w, *best_h, *best_area};
 
     if (radius <= 0) {
         return 0;
@@ -928,36 +950,12 @@ grid_refine_neighborhood(Grid * grid, const Rectangle * sizes,
         if (h <= 0) {
             continue;
         }
-        width_limit = (*best_area) / h;
-        if (width_limit > bbr->max_width) {
-            width_limit = bbr->max_width;
-        }
-        if (width_limit < bbr->min_width) {
-            continue;
-        }
-        if (width_limit * h >= *best_area) {
-            width_limit -= 1;
-            if (width_limit < bbr->min_width) {
-                continue;
-            }
-        }
-
-        grid->height = h;
-        grid->width = width_limit;
-        success =
-            grid_try_pack(grid, sizes, bbr->max_height, &delta_unused, &grid_w);
-        if (success < 0)
+        if (try_height(grid, sizes, bbr, h, &best, NULL) < 0)
             return -1;
-        if (!success) {
-            continue;
-        }
-        candidate_area = h * grid_w;
-        if (candidate_area < *best_area) {
-            *best_area = candidate_area;
-            *best_h = h;
-            *best_w = grid_w;
-        }
     }
+    *best_w = best.width;
+    *best_h = best.height;
+    *best_area = best.area;
     return 0;
 }
 
@@ -1098,6 +1096,112 @@ grid_search_bbox(Grid * grid, const Rectangle * sizes,
   done:grid->width = best_w;
     grid->height = best_h;
     return best_h;
+}
+
+/* Each grid trial can get expensive on large sets. Keep roughly the
+   same number of probes per doubling of the height, with fewer probes
+   as the input grows. Consecutive duplicates share a strip cursor, so
+   catalogs can afford a finer sweep. */
+static long sample_divisions(const Rectangle *sizes, size_t count,
+                             int by_width, long low, long high)
+{
+    size_t runs = 1;
+    for (size_t i = 1; i < count; ++i)
+        if (sizes[i].width != sizes[i - 1].width ||
+            sizes[i].height != sizes[i - 1].height)
+            ++runs;
+    int repeated = runs <= count / 4;
+    size_t scale = repeated ? 1024 : 256;
+    long divisions = repeated ? 384 : 192;
+    if (!by_width)
+        divisions /= 2;
+    if (count > scale)
+        divisions = (long)(divisions * scale / count);
+    if (divisions < 4)
+        divisions = 4;
+    /* Spend the probes inside the feasible range for tight caps. */
+    if (high - low < low / 2) {
+        long ratio = low / (high - low + 1);
+        divisions = ratio > 1024 / divisions ? 1024 : divisions * ratio;
+    }
+    return divisions;
+}
+
+long grid_search_sampled(Grid *grid, const Rectangle *sizes,
+                         const BBoxRestrictions *bbr, int by_width)
+{
+    size_t count = grid->size - 1;
+    Box best = {0, 0, bbr->max_area};
+    long low = 1 + (grid->min_area - 1) / bbr->max_width;
+    long high = bbr->max_height;
+    if (low < bbr->min_height)
+        low = bbr->min_height;
+    if (low > high)
+        return -1;
+
+    /* With many layers, height order can spend most of its time
+       scanning deep stacks of holes. Only limit it once a complete
+       packing is available. */
+    if (!by_width && best.area < LONG_MAX) {
+        if (low / bbr->min_height >= 4 || count > 4096)
+            return -1;
+        if (high / low >= 8)
+            high = 8 * low;
+    }
+
+    long divisions = sample_divisions(sizes, count, by_width, low, high);
+    long target = grid->min_area;
+    long slack = target / 999;
+    /* With tight bounds the full height often works immediately. */
+    if (by_width && high > low && high / low < 2) {
+        if (try_height(grid, sizes, bbr, high, &best, NULL) < 0)
+            return GRID_SEARCH_NO_MEMORY;
+        if (best.height && best.area - target <= slack)
+            goto done;
+    }
+    for (long h = low; bbr->min_width <= (best.area - 1) / h;) {
+        long delta = 1;
+        if (try_height(grid, sizes, bbr, h, &best, &delta) < 0)
+            return GRID_SEARCH_NO_MEMORY;
+        if (best.height && best.area - target <= slack)
+            goto done;
+        if (h == high)
+            break;
+        long step = h / divisions;
+        if (step < delta)
+            step = delta;
+        if (step > high - h)
+            step = high - h;
+        h += step;
+    }
+    if (!best.height) {
+        /* Sampling must not lose a feasible result. With no incumbent,
+           retry this order using the established height sequence. */
+        if (bbr->max_area == LONG_MAX && low < high)
+            return grid_search_bbox(grid, sizes, bbr);
+        return -1;
+    }
+
+    /* Refine around each new winner, down to individual units.
+       divisions >= 4, so eight steps fit even near LONG_MAX. */
+    for (long radius = best.height / divisions; radius > 1;) {
+        long center = best.height;
+        long step = 1 + (radius - 1) / 8;
+        for (long i = -8; i <= 8; ++i) {
+            long offset = i * step;
+            if (!i || offset < low - center || offset > high - center)
+                continue;
+            if (try_height(grid, sizes, bbr, center + offset, &best, NULL) < 0)
+                return GRID_SEARCH_NO_MEMORY;
+            if (best.area - target <= slack)
+                goto done;
+        }
+        radius = step;
+    }
+  done:
+    grid->width = best.width;
+    grid->height = best.height;
+    return best.height;
 }
 
 /* ==========

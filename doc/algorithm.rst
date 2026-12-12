@@ -165,7 +165,7 @@ It does not promise a particular density for all inputs.
 Strategy sweep (ordering and global transpose)
 ----------------------------------------------
 
-The general search considers four combinations of order and orientation.
+The grid search considers up to four combinations of order and orientation.
 
 1. original orientation, sorted by height,
 2. original orientation, sorted by width,
@@ -176,6 +176,10 @@ Here, "globally transposed" means all rectangles are solved in swapped
 axes (width/height exchanged), and the final coordinates are transposed
 back before returning. This explores a different search geometry without
 changing the user-visible rectangle sizes.
+
+For the sampled search the two orders are reversed in each orientation.
+On tall boxes, width order often stacks pieces of similar width with
+few gaps. Height order can leave many enclosed intervals to search.
 
 
 An exact height sweep can omit a repeated dimension order. With symmetric
@@ -273,8 +277,30 @@ therefore remain feasible or the trial fails earlier. A successful layout
 with the same used width cannot improve its area at a greater height.
 
 This gives an exact height sweep **for the selected placement order**.
-Other layouts for the same rectangles can still be denser. Larger inputs
-and lossy bigint retries retain the adaptive schedule described below.
+Other layouts for the same rectangles can still be denser.
+
+Sampling heights for large inputs
+---------------------------------
+
+At 256 rectangles or more, inputs with enough area for the skyline also
+use a sampled grid search. From 1,024 rectangles the grid uses sampling
+even if a few large pieces dominate. Lossy bigint retries retain the
+coarse schedule below.
+
+Start at the same area lower bound as for small inputs. If the range
+is narrow, try the full height first in width order. Otherwise increase
+height by a fraction of its current value, or by the placement increment
+if larger. This keeps the number of trials per doubling roughly constant.
+Use fewer samples as the number of rectangles grows and more for sets
+with many repeated sizes. Refine the most promising height with smaller
+steps until reaching individual units.
+
+Once a complete layout is available, the solver can limit height-order
+trials on tall boxes or omit them for very large sets. A sampled grid
+result with at least 99.9% density can end the search early. Sampling
+can miss a denser layout. If a sweep misses every fit and the solver
+has no complete layout yet, it retries that order with the previous
+coarse schedule whenever more than one height could fit.
 
 Why acceleration is needed
 --------------------------
@@ -343,9 +369,11 @@ Runtime depends on both:
 
 The dominant cost is repeated feasibility testing of candidate boxes.
 On small inputs, the number of placement changes determines how many
-heights the exact sweep tests. Larger inputs use coarse stepping and
-local refinement to limit repeated trials. Each packing call uses one
-thread. Its strip workspace can grow quadratically with rectangle count.
+heights the exact sweep tests. Larger inputs can finish with the linear
+skyline workspace before allocating a grid. If the solver needs to try
+the grid, sampling or coarse stepping and local refinement limit
+repeated trials. Each call uses one thread. The grid's strip workspace
+can grow quadratically with rectangle count.
 
 
 Implementation map

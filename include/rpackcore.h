@@ -96,5 +96,8 @@ int grid_split(Grid *self, Region *reg);
 enum { GRID_SEARCH_NO_MEMORY = -2 };
 long grid_search_bbox(Grid *grid, const Rectangle *sizes,
                       const BBoxRestrictions *bbr);
+/* Large-input variant. Requires a positive grid->min_area. */
+long grid_search_sampled(Grid *grid, const Rectangle *sizes,
+                         const BBoxRestrictions *bbr, int by_width);
 
 #endif

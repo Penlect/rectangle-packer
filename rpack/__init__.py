@@ -123,10 +123,11 @@ def pack(
     ``pack``. The prefix may be empty and is not guaranteed to be the
     longest prefix that could fit.
 
-    The GIL is released when C-intensive code is running.  Execution
-    time increases by the number *and* size of input rectangles.  If
-    this becomes a problem, you might need to implement your own
-    `divide-and-conquer algorithm`_.
+    Each call uses a single thread and releases the GIL during the
+    packing search. Large inputs can use a best-fit skyline and a
+    sampled search for the bounding box. Running time depends on
+    the sizes, shape distribution and bounds as well as the number
+    of rectangles.
 
     Very large Python integers are supported through a fallback path:
     first exact axis-wise ``gcd`` reduction is attempted, and if the
@@ -149,8 +150,6 @@ def pack(
         # The result will be a list of (x, y) positions:
         >>> positions
         [(0, 0), (58, 0), (289, 0), (289, 113)]
-
-    ..  _`divide-and-conquer algorithm`: https://en.wikipedia.org/wiki/Divide-and-conquer_algorithm
 
     :param sizes: "(width, height)" of the rectangles to pack.  *Note:
         integer values only!*

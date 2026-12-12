@@ -325,7 +325,8 @@ cdef class Grid:
             grid_free(self.cgrid)
 
     cdef (long, long) search_bbox(
-            self, RectangleSet rset, BBoxRestrictions *bbr):
+            self, RectangleSet rset, BBoxRestrictions *bbr,
+            bint sampled, bint by_width):
         cdef long status
         if self.cgrid.size - 1 != rset.length:
             raise PackingImpossibleError(
@@ -338,7 +339,10 @@ cdef class Grid:
         assert bbr.min_width == rset.max_width
         assert bbr.min_height == rset.max_height
         with nogil:
-            status = grid_search_bbox(self.cgrid, rset.rectangles, bbr)
+            if sampled:
+                status = grid_search_sampled(self.cgrid, rset.rectangles, bbr, by_width)
+            else:
+                status = grid_search_bbox(self.cgrid, rset.rectangles, bbr)
         if status == GRID_SEARCH_NO_MEMORY:
             raise MemoryError("Failed to grow gap storage")
         if status >= 0:
@@ -516,7 +520,7 @@ cdef list _pack_impl(sizes, long max_width, long max_height, bint preserve_searc
         long w = 0, h = 0, best_w = 0, best_h = 0
         int axis, order
         bint same_order, symmetric
-        bint use_skyline = False
+        bint use_skyline = False, sampled = False, many_layers
         bint transposed = False, by_width = False
         bint best_transposed = True, best_by_width = True
         BBoxRestrictions bbr
@@ -565,8 +569,9 @@ cdef list _pack_impl(sizes, long max_width, long max_height, bint preserve_searc
                 return positions
         # A skyline works best with room for several layers. Skip it
         # when one or two large pieces dominate the enclosing box.
-        if (n >= 100 and rset.area // rset.max_width // rset.max_height >= 2
-                and (rset.area - 1) // max_width < max_height):
+        many_layers = n >= 100 and rset.area // rset.max_width // rset.max_height >= 2
+        sampled = n >= 256 and (many_layers or n >= 1024)
+        if many_layers and (rset.area - 1) // max_width < max_height:
             with nogil:
                 area = skyline_pack(rset.rectangles, rset.length, rset.area,
                                     max_width, max_height)
@@ -574,7 +579,7 @@ cdef list _pack_impl(sizes, long max_width, long max_height, bint preserve_searc
                 raise MemoryError("Failed to allocate skyline")
             if area:
                 # Integer form of occupied / area >= 399 / 400.
-                if area == rset.area or (n >= 256 and area - rset.area <= rset.area // 399):
+                if area == rset.area or (sampled and area - rset.area <= rset.area // 399):
                     return rset.positions(rset.length, False)
                 use_skyline = True
             else:
@@ -596,13 +601,18 @@ cdef list _pack_impl(sizes, long max_width, long max_height, bint preserve_searc
     # strategy in the full user box to recover its valid input prefix.
     best_w = max_height
     best_h = max_width
-    rset.sort_by_height()
     if not preserve_search and (rset.area - 1) // max_width >= max_height:
         # Too little space even without gaps. Go straight to the same
         # prefix replay as after four failed searches.
+        rset.sort_by_height()
         rset.rotate_all()
         placed = grid.pack(rset, best_w, best_h)
         return rset.positions(placed, True)
+    if sampled:
+        rset.sort_by_width()
+        by_width = True
+    else:
+        rset.sort_by_height()
     same_order = grid.cgrid.exact_events and rset.height_order_matches_width()
     symmetric = (grid.cgrid.exact_events and rset.sum_width == rset.sum_height and
                  rset.max_width == rset.max_height and
@@ -611,25 +621,28 @@ cdef list _pack_impl(sizes, long max_width, long max_height, bint preserve_searc
 
     for axis in range(1 if symmetric else 2):
         if axis:
-            # The first orientation ends in width order, which becomes
-            # height order in the transposed axes.
+            # The last order becomes the first one on the swapped axes.
             rset.rotate_all()
             transposed = True
-            by_width = False
+            by_width = not by_width
             bbr.min_width, bbr.max_width = rset.max_width, max_height
             bbr.min_height, bbr.max_height = rset.max_height, max_width
         for order in range(1 if same_order else 2):
             if order:
-                rset.sort_by_width()
-                by_width = True
-            w, h = grid.search_bbox(rset, &bbr)
+                if by_width:
+                    rset.sort_by_height()
+                else:
+                    rset.sort_by_width()
+                by_width = not by_width
+            w, h = grid.search_bbox(rset, &bbr, sampled, by_width)
             area = safe_bbox_area(w, h)
             if 0 < area < bbr.max_area:
                 use_skyline = False
                 bbr.max_area = area
                 best_w, best_h = w, h
                 best_transposed, best_by_width = transposed, by_width
-                if area == grid.cgrid.min_area:
+                if (area == grid.cgrid.min_area or
+                        (sampled and area - rset.area <= rset.area // 999)):
                     placed = grid.pack(rset, w, h)
                     return rset.positions(placed, transposed)
 

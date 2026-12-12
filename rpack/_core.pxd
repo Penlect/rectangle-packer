@@ -38,3 +38,5 @@ cdef extern from "rpackcore.h":
         size_t grid_pack_positions(CGrid *grid, Rectangle *sizes, size_t count) nogil
         long grid_search_bbox(CGrid *grid, const Rectangle *sizes,
                               const BBoxRestrictions *bbr) nogil
+        long grid_search_sampled(CGrid *grid, const Rectangle *sizes,
+                                 const BBoxRestrictions *bbr, int by_width) nogil
