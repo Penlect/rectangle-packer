@@ -3,7 +3,7 @@ Small-input packing performance
 
 This historical study compared two development revisions,
 ``efd967c6ecfa`` and ``6d3df8b57b65``. See the :doc:`performance guide
-<benchmarks>` for the comparison of released 2.1.1 with the 2.2.0 candidate.
+<benchmarks>` for the comparison of 2.1.1 with 2.2.0.
 
 Across 99 workloads with fewer than 100 rectangles, one call per workload
 took **621.18 ms on the baseline and 74.22 ms on the reviewed build**. That

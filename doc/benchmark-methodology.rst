@@ -2,8 +2,10 @@
 Benchmark methodology
 =====================
 
-The :doc:`performance guide <benchmarks>` compares the 2.1.1 release with
-the 2.2.0 candidate. Both libraries ran under the candidate's harness.
+The :doc:`performance guide <benchmarks>` compares 2.1.1 with 2.2.0.
+Both libraries ran under the 2.2.0 candidate's harness. The commands
+below pin that candidate to reproduce the measurements. Its library
+sources match the 2.2.0 release.
 The :doc:`2.1.1 release report <benchmark-details>` and the
 :doc:`original optimization study <small-input-performance>` describe
 earlier measurements.

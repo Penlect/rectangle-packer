@@ -2,24 +2,24 @@
 Performance and limitations
 ===========================
 
-Upgrading from 2.1.1 to the 2.2.0 candidate
-===========================================
+Upgrading from 2.1.1 to 2.2.0
+=============================
 
 On an AMD Ryzen 7 9700X, one warm call to ``rpack.pack()`` for each of
 99 inputs with fewer than 100 rectangles took **622.16 ms** on 2.1.1
-and **73.63 ms** on the 2.2.0 candidate. That is **88.2% less time**
+and **73.63 ms** on 2.2.0. That is **88.2% less time**
 or an **8.45× speedup** for this mix of inputs. The **median per-case
-speedup was 4.21×**. The candidate ran faster on 97 of the 99 inputs.
+speedup was 4.21×**. Version 2.2.0 ran faster on 97 of the 99 inputs.
 Both slower calls rejected impossible width limits.
 
-Speedup here means **2.1.1 time divided by candidate time**. The ratio
+Speedup here means **2.1.1 time divided by 2.2.0 time**. The ratio
 of sums gives more weight to expensive calls. The median of the individual
 speedups gives every case equal weight. Each time in the sums is the
 median of ten block times per call, measured over two passes per build.
 The first row combines the tuning and held-out sets.
 
 .. csv-table:: Focused comparison, including expected failures
-   :header: "Workloads", "Cases", "2.1.1 sum (ms)", "Candidate sum (ms)", "Ratio of sums", "Median speedup"
+   :header: "Workloads", "Cases", "2.1.1 sum (ms)", "2.2.0 sum (ms)", "Ratio of sums", "Median speedup"
    :class: benchmark-table
 
    Under 100 rectangles,99,622.16,73.63,8.45×,4.21×
@@ -39,7 +39,7 @@ Both builds ran the same **324 jobs on 323 distinct inputs** from the
 2.1.1 corpus. The square and fixed-perimeter sequences both start with
 a single 1 × 1 square. Combining those two timing ratios by their median
 gives each distinct input one vote. The median speedup was **5.84×**.
-The comparison files store the inverse runtime ratio, candidate time
+The comparison files store the inverse runtime ratio, 2.2.0 time
 divided by baseline time, so values above one indicate slower calls.
 
 Both builds returned **322 valid complete packings** and **two expected
@@ -63,10 +63,10 @@ How input shape affects latency
 Each row summarizes eight distinct inputs. The time columns give the
 median of eight warm-call latencies, each based on seven timing blocks.
 Speedup is the median of the eight paired speedups. Density is the median
-fraction of the candidate's enclosing box covered by rectangles.
+fraction of the enclosing box covered by rectangles in 2.2.0.
 
 .. csv-table::
-   :header: "Rectangles","Family","2.1.1","Candidate","Speedup","Density"
+   :header: "Rectangles","Family","2.1.1","2.2.0","Speedup","Density"
    :class: benchmark-table
 
    40,Area/aspect mixture,20.9 µs,7.85 µs,2.26×,82.55%
@@ -82,27 +82,27 @@ fraction of the candidate's enclosing box covered by rectangles.
 Uniform and log-uniform families sample each side from 1 to 1,000.
 The area/aspect mixture samples areas and aspect ratios. At 200 rectangles
 the mixture and uniform inputs both filled about 96% of the box, yet
-the candidate took 5.28 ms for the mixture and 178 ms for uniform sides.
+2.2.0 took 5.28 ms for the mixture and 178 ms for uniform sides.
 
 .. figure:: _static/benchmark-data/2.2.0/candidate/benchmark_random_overview.svg
-   :alt: Median candidate time and density by rectangle count for three input families.
+   :alt: Median 2.2.0 time and density by rectangle count for three input families.
    :align: center
 
    The bands span the 10th to 90th percentiles across inputs. The
-   :doc:`candidate report <benchmark-2.2.0>` also covers coordinate
+   :doc:`2.2.0 report <benchmark-2.2.0>` also covers coordinate
    scaling, structured inputs, thin rectangles and constrained packings.
 
 Slower calls
 ============
 
-The candidate was slower on three inputs across the two campaigns. Each
+Version 2.2.0 was slower on three inputs across the two campaigns. Each
 failed before the placement search because a rectangle was wider than
-the allowed box. The candidate takes a tuple snapshot of the input list
+the allowed box. Version 2.2.0 takes a tuple snapshot of the input list
 before checking bounds. This adds work on this path, though these timings
 cannot isolate its cost.
 
 .. csv-table:: Time to reject an impossible width
-   :header: "Campaign", "Rectangles", "Width limit", "2.1.1", "Candidate", "Increase"
+   :header: "Campaign", "Rectangles", "Width limit", "2.1.1", "2.2.0", "Increase"
    :class: benchmark-table
 
    Standard,10,31,526 ns,592 ns,12.6%
@@ -116,7 +116,7 @@ the result between pairs. The original measurements above include every
 case and exclude this follow-up.
 
 .. csv-table:: Follow-up medians in nanoseconds per call, in run order
-   :header: "Rectangles", "2.1.1 (A1)", "Candidate (B1)", "Candidate (B2)", "2.1.1 (A2)"
+   :header: "Rectangles", "2.1.1 (A1)", "2.2.0 (B1)", "2.2.0 (B2)", "2.1.1 (A2)"
    :class: benchmark-table
 
    10,670,605,607,534
@@ -126,9 +126,13 @@ case and exclude this follow-up.
 Measurement conditions
 ======================
 
-These results compare the 2.1.1 release ``fe557eb13569`` with candidate
-``f385fcd8fc52`` on 11 December 2026. One worker ran at a time on logical
-CPU 6, with no benchmark on its SMT sibling, CPU 14. Debian 13 used
+On 11 December 2026 we measured the 2.1.1 release (``fe557eb13569``)
+and the 2.2.0 candidate (``f385fcd8fc52``). The library sources in the
+2.2.0 release match the measured candidate. The archived results use
+``baseline`` for 2.1.1 and ``candidate`` for 2.2.0.
+
+One worker ran at a time on logical CPU 6, with no benchmark on its
+SMT sibling, CPU 14. Debian 13 used
 CPython 3.13.5, Cython 3.0.11 and GCC 14.2.0 with the distribution's
 ``-O2`` flags and no architecture-specific options. Frequency scaling
 and boost stayed enabled with ``amd-pstate-epp``, the ``powersave``
@@ -186,9 +190,9 @@ datasets and timing files.
   :download:`summary <_static/benchmark-data/2.2.0/comparison/comparison.json>`,
   :download:`inputs <_static/benchmark-data/2.2.0/candidate/corpus.jsonl.gz>`,
   :download:`2.1.1 blocks <_static/benchmark-data/2.2.0/baseline/results.jsonl.gz>`,
-  :download:`candidate blocks <_static/benchmark-data/2.2.0/candidate/results.jsonl.gz>`
+  :download:`2.2.0 blocks <_static/benchmark-data/2.2.0/candidate/results.jsonl.gz>`
   and the :download:`2.1.1 build manifest <_static/benchmark-data/2.2.0/baseline/manifest.json>`.
-  The :doc:`candidate report <benchmark-2.2.0>` includes its build manifest and figures.
+  The :doc:`2.2.0 report <benchmark-2.2.0>` includes its build manifest and figures.
 
 The :doc:`original optimization study <small-input-performance>` compared
 two development revisions, ``efd967c6ecfa`` and ``6d3df8b57b65``. The
@@ -198,7 +202,7 @@ measurements and example packings from that release.
 .. toctree::
    :maxdepth: 1
 
-   2.2.0 candidate measurements <benchmark-2.2.0>
+   2.2.0 measurements <benchmark-2.2.0>
    Development revision 6d3df8b57b65 <benchmark-6d3df8b57b65>
    2.1.1 release overview <performance-2.1.1>
    2.1.1 release measurements <benchmark-details>

@@ -2,7 +2,7 @@
 Changelog
 =========
 
-Version 2.2.0 (unreleased)
+Version 2.2.0 (2026-12-12)
 ==========================
 
 **Performance**
@@ -11,7 +11,10 @@ Version 2.2.0 (unreleased)
   pairs, triples and grids of identical rectangles. The general search
   tracks occupied edges and gaps in vertical strips. For fewer than 100
   rectangles, it can skip directly to heights where a placement can change.
-  See the :doc:`performance guide <benchmarks>` for measurements and examples.
+* Across 99 workloads with fewer than 100 rectangles on a Ryzen 7 9700X,
+  total packing time fell from 622.16 ms in 2.1.1 to 73.63 ms in 2.2.0
+  (8.45× faster overall). The median per-case speedup was 4.21×. See the
+  :doc:`performance guide <benchmarks>` for the inputs, timings and trade-offs.
 
 **Upgrading**
 
