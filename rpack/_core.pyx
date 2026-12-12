@@ -339,11 +339,14 @@ cdef class Grid:
         assert bbr.min_height == rset.max_height
         with nogil:
             status = grid_search_bbox(self.cgrid, rset.rectangles, bbr)
+        if status == GRID_SEARCH_NO_MEMORY:
+            raise MemoryError("Failed to grow gap storage")
         if status >= 0:
             return self.cgrid.width, self.cgrid.height
         return self.cgrid.width, -self.cgrid.height
 
     cdef Py_ssize_t pack(self, RectangleSet rset, long width, long height) except -1:
+        cdef size_t placed
         if self.cgrid.size <= rset.length:
             raise PackingImpossibleError(
                 (
@@ -355,7 +358,10 @@ cdef class Grid:
         with nogil:
             self.cgrid.width = width
             self.cgrid.height = height
-            return grid_pack_positions(self.cgrid, rset.rectangles, rset.length)
+            placed = grid_pack_positions(self.cgrid, rset.rectangles, rset.length)
+        if placed == SIZE_MAX:
+            raise MemoryError("Failed to grow gap storage")
+        return placed
 
 
 cdef list pack_pair(RectangleSet rset, long max_width, long max_height):

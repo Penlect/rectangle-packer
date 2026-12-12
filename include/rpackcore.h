@@ -82,10 +82,13 @@ Grid *grid_alloc(size_t size, long width, long height);
 /* For grid_search_bbox and grid_pack_positions. */
 Grid *packing_grid_alloc(size_t size, long width, long height);
 void grid_free(Grid *grid);
+/* Number placed, or SIZE_MAX on allocation failure. */
 size_t grid_pack_positions(Grid *grid, Rectangle *sizes, size_t count);
 void grid_clear(Grid *self);
 long grid_find_region(Grid *grid, const Rectangle *rectangle, Region *reg);
 int grid_split(Grid *self, Region *reg);
+/* Return the best height, -1 if infeasible, or GRID_SEARCH_NO_MEMORY. */
+enum { GRID_SEARCH_NO_MEMORY = -2 };
 long grid_search_bbox(Grid *grid, const Rectangle *sizes,
                       const BBoxRestrictions *bbr);
 
