@@ -142,8 +142,10 @@ A heap finds the next step. Adjacent steps at the same height merge
 when they reach the front of the heap. Two sorted indexes support
 width and height lookups. Each used entry links to its successor, and
 shortening these links during lookups skips previously placed pieces.
-The workspace grows linearly with the number of rectangles and does
-not depend on the coordinate scale.
+Each live step occupies at least one unit of width. Recycling the steps
+removed in a merge bounds the number of slots by the smaller of the
+widest trial strip and the rectangle count plus one. Total workspace
+grows at most linearly with the number of rectangles.
 
 The strip widths range from the smallest allowed by the widest piece
 and total area up to three times that value, subject to the given

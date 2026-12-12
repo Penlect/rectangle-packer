@@ -127,6 +127,7 @@ static long trial(Skyline *line, Piece *wide, Piece *tall, size_t n,
     long used_w = 0, used_h = 0;
     long budget = line->best_waste;
     size_t used = 0, count = 1;
+    Step *spare = NULL;
     for (size_t i = 0; i < n; ++i) {
         wide[i].next = i;
         if (tall)
@@ -146,6 +147,10 @@ static long trial(Skyline *line, Piece *wide, Piece *tall, size_t n,
             step->right = same->right;
             if (step->right)
                 step->right->left = step;
+            /* The removed step has left both lists. Reuse its storage
+               for the next split without moving any live neighbor. */
+            same->right = spare;
+            spare = same;
         }
 
         long x = step->x, y = step->y;
@@ -183,7 +188,13 @@ static long trial(Skyline *line, Piece *wide, Piece *tall, size_t n,
                                 labs(left - h) > labs(right - h));
             if (left == h || right == h)
                 align_right = right == h && left != h;
-            Step *split = line->steps + count++;
+            Step *split;
+            if (spare) {
+                split = spare;
+                spare = spare->right;
+            } else {
+                split = line->steps + count++;
+            }
             *split = (Step){align_right ? end - w : x + w, y,
                             step, step->right};
             if (split->right)
@@ -248,8 +259,10 @@ long skyline_pack(Rectangle *sizes, size_t n, long occupied,
                   long max_width, long max_height)
 {
     Piece *orders[2];
-    Skyline line;
+    Skyline line = {0};
     long best = 0, best_width = 0;
+    long widths[2][WIDTH_INTERVALS + 2], widest = 0;
+    size_t counts[2] = {0, 0};
     int best_axis = 0, best_match = 0;
     int symmetric = max_width == max_height;
     const long limits[] = {max_width, max_height};
@@ -260,13 +273,9 @@ long skyline_pack(Rectangle *sizes, size_t n, long occupied,
     if (n >= SIZE_MAX / sizeof(Step) || n > SIZE_MAX / sizeof(Piece) / 2)
         return -1;
     line.best_waste = LONG_MAX;
-    line.steps = malloc((n + 1) * sizeof(Step));
-    line.heap = malloc((n + 1) * sizeof(Step *));
     orders[0] = malloc(2 * n * sizeof(Piece));
-    if (!line.steps || !line.heap || !orders[0]) {
-        best = -1;
-        goto done;
-    }
+    if (!orders[0])
+        return -1;
     orders[1] = orders[0] + n;
     for (size_t i = 0; i < n; ++i) {
         long w = sizes[i].width, h = sizes[i].height;
@@ -301,15 +310,33 @@ long skyline_pack(Rectangle *sizes, size_t n, long occupied,
         if (low / wide[0].width >= 4 && other_low / tall[0].width < 2)
             continue;
 
-        long widths[WIDTH_INTERVALS + 2];
-        size_t count = strip_widths(wide, n, low, high, widths);
-        for (size_t i = 0; i < count; ++i) {
+        counts[axis] = strip_widths(wide, n, low, high, widths[axis]);
+        for (size_t i = 0; i < counts[axis]; ++i)
+            if (widths[axis][i] > widest)
+                widest = widths[axis][i];
+    }
+
+    /* Each live step spans at least one integer unit. Narrow strips
+       can use much less space than the general bound of n + 1. */
+    if (!widest)
+        goto done;
+    size_t capacity = (unsigned long)widest < n + 1 ? (size_t)widest : n + 1;
+    line.steps = malloc(capacity * sizeof(Step));
+    line.heap = malloc(capacity * sizeof(Step *));
+    if (!line.steps || !line.heap) {
+        best = -1;
+        goto done;
+    }
+    for (int axis = 0; axis < 2; ++axis) {
+        Piece *wide = orders[axis], *tall = orders[1 - axis];
+        long limit = limits[1 - axis];
+        for (size_t i = 0; i < counts[axis]; ++i) {
             for (int match = 0; match <= 1; ++match) {
                 long area = trial(&line, wide, match ? tall : NULL, n,
-                                  widths[i], limit, NULL, axis);
+                                  widths[axis][i], limit, NULL, axis);
                 if (area && (!best || area < best)) {
                     best = area;
-                    best_width = widths[i];
+                    best_width = widths[axis][i];
                     best_axis = axis;
                     best_match = match;
                     line.best_waste = area - occupied;

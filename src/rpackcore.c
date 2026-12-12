@@ -1873,6 +1873,19 @@ static void test_skyline(void)
         assert(right * top == area);
     }
 
+    /* A three-wide strip splits and merges on every row. The same
+       step storage has to serve all the rows in both trial and replay. */
+    enum { rows = count / 2 };
+    for (size_t i = 0; i < 2 * rows; ++i) {
+        sizes[i].width = i % 2 ? 1 : 2;
+        sizes[i].height = 1;
+    }
+    assert(skyline_pack(sizes, 2 * rows, 3 * rows, 3, rows) == 3 * rows);
+    for (size_t i = 0; i < 2 * rows; ++i) {
+        assert(sizes[i].x == (i % 2 ? 2 : 0));
+        assert(sizes[i].y == (long)i / 2);
+    }
+
     /* Each piece and the sum fit, but the enclosing area does not. */
     sizes[0].width = LONG_MAX - 2;
     sizes[0].height = sizes[1].width = 1;
