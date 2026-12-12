@@ -112,6 +112,9 @@ or no arrangement fits, the grid path handles the triple.
 
 Rectangles with a common height can fill one row at full density when
 the width bound permits it. The analogous rule applies to a column.
+If every height exceeds half the allowed height, no two rectangles
+can overlap horizontally. A single row is then optimal whenever it
+fits. The same argument applies to widths and a single column.
 For identical rectangles under two constraints, the solver selects the
 feasible grid with the fewest empty cells. Binning origins by tile width
 and height proves the capacity bound since two origins in one bin imply
@@ -173,8 +176,14 @@ For each rectangle, scan strips from left to right. In a strip, try its
 lowest vertically fitting interval and check the full height of the
 rectangle across adjoining strips. If they fit, split the last strip
 at the right edge when necessary and subtract the occupied interval
-from each covered strip. The same routine replays the winning dimensions
+from each covered strip. Consecutive copies of a rectangle resume at
+the previous start strip. Earlier strips still propose the same heights
+and their neighbors have only gained obstacles.
+
+The same routine replays the winning dimensions
 to generate coordinates in input order.
+If the whole user box has less area than the rectangles, the solver
+can go directly to the final partial-result trial.
 
 The cell-level C interface retains its linked row and column lists and
 jump matrix. It also supplies an independent reference for tests of the
@@ -212,7 +221,9 @@ Search-step acceleration
 Height events for small inputs
 ------------------------------
 
-For fewer than 100 rectangles, each trial identifies the earliest box
+For fewer than 100 rectangles, the height sweep can start at the larger
+of the tallest rectangle and the total occupied area divided by the
+maximum width, rounded up. Each trial identifies the earliest box
 height at which a rejected placement could fit above a strip's skyline.
 A proposed rise can be ignored if the rectangle would still intersect a
 higher neighboring skyline. The enclosing width only shrinks during the

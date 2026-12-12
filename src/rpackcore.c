@@ -980,6 +980,13 @@ grid_search_bbox(Grid * grid, const Rectangle * sizes,
 
     area = bbr->max_area;
     grid->height = bbr->min_height;
+    if (grid->exact_events && grid->min_area > 0 && bbr->max_width > 0) {
+        /* No smaller height can hold the occupied area. Starting here
+           is safe for exact events, but would shift a coarse sweep. */
+        long lower = 1 + (grid->min_area - 1) / bbr->max_width;
+        if (lower > grid->height)
+            grid->height = lower;
+    }
     /* Treat area as an exclusive bound, including the first candidate. */
     grid->width = (area - 1) / grid->height;
     if (bbr->max_width < grid->width) {

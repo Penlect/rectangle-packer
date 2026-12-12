@@ -547,11 +547,15 @@ cdef list _pack_impl(sizes, long max_width, long max_height, bint preserve_searc
             return [(0, 0)]
         if n == 2:
             return pack_pair(rset, max_width, max_height)
-        if rset.min_height == rset.max_height and rset.sum_width <= max_width:
+        # If every height exceeds half the limit, no two rectangles
+        # can overlap in x. A single row attains the width lower bound.
+        if (rset.sum_width <= max_width and
+                (rset.min_height == rset.max_height or rset.min_height > max_height // 2)):
             return pack_strip(rset, True)
         if rset.min_width == rset.max_width and rset.min_height == rset.max_height:
             return pack_identical(rset, max_width, max_height)
-        if rset.min_width == rset.max_width and rset.sum_height <= max_height:
+        if (rset.sum_height <= max_height and
+                (rset.min_width == rset.max_width or rset.min_width > max_width // 2)):
             return pack_strip(rset, False)
 
         if n == 3:
@@ -576,6 +580,12 @@ cdef list _pack_impl(sizes, long max_width, long max_height, bint preserve_searc
     best_w = max_height
     best_h = max_width
     rset.sort_by_height()
+    if not preserve_search and (rset.area - 1) // max_width >= max_height:
+        # Too little space even without gaps. Go straight to the same
+        # prefix replay as after four failed searches.
+        rset.rotate_all()
+        placed = grid.pack(rset, best_w, best_h)
+        return rset.positions(placed, True)
     same_order = grid.cgrid.exact_events and rset.height_order_matches_width()
     symmetric = (grid.cgrid.exact_events and rset.sum_width == rset.sum_height and
                  rset.max_width == rset.max_height and
