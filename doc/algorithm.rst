@@ -160,6 +160,15 @@ records its left edge, the highest occupied edge (its skyline), and the
 free intervals below that edge. Caching the largest such interval lets
 the search rule out all enclosed holes with one comparison.
 
+For up to 224 rectangles, the grid reserves enough intervals for every
+strip at allocation time. Larger grids start with 24 intervals per strip
+in a shared block. A strip that needs more space moves to a separate
+buffer, doubling its capacity as needed. When a strip splits, the new
+strip copies the inherited intervals into its own buffer. The grid
+retains these buffers between trials and frees them at the end of the
+call. The initial reservation for large inputs is linear, but many
+strips can inherit many intervals, so peak space can still be quadratic.
+
 For each rectangle, scan strips from left to right. In a strip, try its
 lowest vertically fitting interval and check the full height of the
 rectangle across adjoining strips. If they fit, split the last strip

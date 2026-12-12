@@ -2,6 +2,9 @@
 
 cdef extern from "rpackcore.h":
 
+    enum:
+        GRID_SEARCH_NO_MEMORY
+
     ctypedef struct Rectangle:
         long width
         long height

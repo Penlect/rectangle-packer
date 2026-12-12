@@ -60,6 +60,12 @@ class TestPartialResultCorrespondence(unittest.TestCase):
         positions = self.partial([(3, 2), (2, 2), (1, 2), (4, 1)], (4, 4))
         self.assertEqual(positions, [(0, 0), (0, 2), (3, 0)])
 
+    def test_prefix_across_gap_storage_cutoff(self):
+        for count in (223, 224, 225):
+            with self.subTest(count=count):
+                sizes = [(3, 2), (2, 2), (1, 2), (4, 1)] + [(1, 1)] * (count - 4)
+                self.assertEqual(self.partial(sizes, (4, 4)), [(0, 0), (0, 2), (3, 0)])
+
     def test_identical_rectangles_keep_capacity_prefix(self):
         for size in ((1, 10), (3, 5)):
             w, h = size
