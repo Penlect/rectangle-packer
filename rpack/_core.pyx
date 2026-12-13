@@ -15,12 +15,17 @@ from cpython.mem cimport PyMem_Malloc, PyMem_Free
 
 DEF NO_POSITION = -1
 
+cdef enum:
+    SLICE_LIMIT = 4
+    SAMPLE_FROM = 256
+
 
 class PackingImpossibleError(Exception):
-    """Packing rectangles is impossible with imposed restrictions.
+    """The packer found no layout within the specified limits.
 
     This can happen, for example, if `max_width` is strictly less than
-    the widest rectangle given to :py:func:`rpack.pack`.
+    the widest rectangle given to :py:func:`rpack.pack`. The heuristic
+    can also miss a feasible layout when the bounds are tight.
 
     For a ``"Partial result"`` error, the second argument is a list of
     positions corresponding to an initial segment of the input, in
@@ -31,8 +36,7 @@ class PackingImpossibleError(Exception):
     longest one that could fit within the restrictions.
     """
 
-# The following four functions are used as compare-functions for
-# sorting `Rectangle` structs by index, width, height and area.
+# Use the input index as the final tie-breaker in each sorting order.
 
 cdef int rectangle_index_cmp(const void *a, const void *b) noexcept nogil:
     cdef size_t index_a, index_b
@@ -68,6 +72,14 @@ cdef int rectangle_height_cmp(const void *a, const void *b) noexcept nogil:
         return rectangle_area_cmp(a, b)
     else:
         return -1
+
+
+cdef int width_group_cmp(const void *a, const void *b) noexcept nogil:
+    cdef long group_a = (<Rectangle *>a).x
+    cdef long group_b = (<Rectangle *>b).x
+    if group_a == group_b:
+        return rectangle_height_cmp(a, b)
+    return -1 if group_a < group_b else 1
 
 
 cdef int rectangle_area_cmp(const void *a, const void *b) noexcept nogil:
@@ -255,6 +267,52 @@ cdef class RectangleSet:
         self.min_width, self.min_height = self.min_height, self.min_width
         self.max_width, self.max_height = self.max_height, self.max_width
 
+    cdef bint exceeds_bounds(self, long width, long height) noexcept:
+        cdef:
+            long columns[SLICE_LIMIT + 1]
+            long rows[SLICE_LIMIT + 1]
+            long across, down
+            long k, vertical = 0, horizontal = 0
+            size_t i
+            Rectangle *r
+        if self.sum_width <= width or self.sum_height <= height:
+            return False
+        if (self.area - 1) // width >= height:
+            return True
+        # Every piece contains a min_width by min_height tile at its
+        # origin. Two origins in the same tile cell would overlap.
+        # The same limits bound how many pieces a line can cross.
+        across = width // self.min_width
+        down = height // self.min_height
+        if ((<long>self.length - 1) // across >= down or
+                (self.sum_height - 1) // across >= height or
+                (self.sum_width - 1) // down >= width):
+            return True
+        if (self.max_width <= width // (SLICE_LIMIT + 1) and
+                self.max_height <= height // (SLICE_LIMIT + 1)):
+            return False
+        # At most k pieces wider than width / (k + 1) can cross the
+        # same horizontal line. Their combined heights cannot exceed
+        # k times the box height. Check both axes for small k.
+        for k in range(1, SLICE_LIMIT + 1):
+            columns[k] = rows[k] = 0
+        for i in range(self.length):
+            r = &self.rectangles[i]
+            k = width // r.width
+            if k <= SLICE_LIMIT:
+                columns[k] += r.height
+            k = height // r.height
+            if k <= SLICE_LIMIT:
+                rows[k] += r.width
+        for k in range(1, SLICE_LIMIT + 1):
+            vertical += columns[k]
+            horizontal += rows[k]
+            # Avoid forming k * height or k * width near LONG_MAX.
+            if ((vertical - 1) // k >= height or
+                    (horizontal - 1) // k >= width):
+                return True
+        return False
+
     cdef bint height_order_matches_width(self) noexcept:
         cdef size_t i
         # Height ties already break by descending width (and vice versa).
@@ -292,6 +350,17 @@ cdef class RectangleSet:
     cdef void sort_by_height(self) nogil:
         qsort(<void*>(self.rectangles), self.length, sizeof(Rectangle), rectangle_height_cmp)
 
+    cdef void retry_order(self, long step) noexcept nogil:
+        # Only used when no layout has succeeded. Reuse the unwritten
+        # x coordinates for sort keys. A zero step tries narrow pieces
+        # first. Otherwise try the widest group first.
+        cdef size_t i
+        cdef Rectangle *r
+        for i in range(self.length):
+            r = &self.rectangles[i]
+            r.x = (self.max_width - r.width) // step if step else r.width
+        qsort(self.rectangles, self.length, sizeof(Rectangle), width_group_cmp)
+
     cdef void sort_by_area(self) nogil:
         qsort(<void*>(self.rectangles), self.length, sizeof(Rectangle), rectangle_area_cmp)
 
@@ -325,7 +394,8 @@ cdef class Grid:
             grid_free(self.cgrid)
 
     cdef (long, long) search_bbox(
-            self, RectangleSet rset, BBoxRestrictions *bbr):
+            self, RectangleSet rset, BBoxRestrictions *bbr,
+            bint sampled, bint by_width, long slack):
         cdef long status
         if self.cgrid.size - 1 != rset.length:
             raise PackingImpossibleError(
@@ -338,12 +408,17 @@ cdef class Grid:
         assert bbr.min_width == rset.max_width
         assert bbr.min_height == rset.max_height
         with nogil:
-            status = grid_search_bbox(self.cgrid, rset.rectangles, bbr)
+            if sampled:
+                status = grid_search_sampled(self.cgrid, rset.rectangles,
+                                             bbr, by_width, slack)
+            else:
+                status = grid_search_bbox(self.cgrid, rset.rectangles, bbr)
         if status == GRID_SEARCH_NO_MEMORY:
             raise MemoryError("Failed to grow gap storage")
         if status >= 0:
             return self.cgrid.width, self.cgrid.height
-        return self.cgrid.width, -self.cgrid.height
+        # A skipped sweep may leave the previous trial in the grid.
+        return 0, 0
 
     cdef Py_ssize_t pack(self, RectangleSet rset, long width, long height) except -1:
         cdef size_t placed
@@ -362,6 +437,39 @@ cdef class Grid:
         if placed == SIZE_MAX:
             raise MemoryError("Failed to grow gap storage")
         return placed
+
+    cdef list retry_orders(self, RectangleSet rset, long width, long height):
+        # Enter in the final, transposed orientation. Try narrow pieces
+        # first, then height order within progressively narrower groups.
+        cdef long root = math.isqrt(rset.length)
+        cdef long step, previous, w, h, area, best = LONG_MAX
+        cdef int axis, scale
+        cdef list result = None
+        for axis in range(2):
+            previous = -1
+            for scale in range(5):
+                step = 1 + (rset.max_width - 1) // (root * scale) if scale else 0
+                if step == 1:  # Ordinary width order was already tried.
+                    break
+                if step == previous:
+                    continue
+                previous = step
+                with nogil:
+                    rset.retry_order(step)
+                if self.pack(rset, width, height) == <Py_ssize_t>rset.length:
+                    w, h = rset.bbox_size()
+                    area = safe_bbox_area(w, h)
+                    if result is None or area < best:
+                        result = rset.positions(rset.length, axis == 0)
+                        best = area
+                        if area == rset.area:
+                            return result
+            rset.rotate_all()
+            width, height = height, width
+        # Restore the order used to recover the partial input prefix.
+        if result is None:
+            rset.sort_by_width()
+        return result
 
 
 cdef list pack_pair(RectangleSet rset, long max_width, long max_height):
@@ -481,19 +589,11 @@ cdef list pack_identical(RectangleSet rset, long max_width, long max_height):
 
 
 def pack(sizes, long max_width, long max_height):
-    """Pack rectangles using direct layouts or four grid strategies.
+    """Pack rectangles using direct layouts, a skyline and a grid.
 
-    Strategies:
-
-        - Sort by height.
-
-        - Sort by width.
-
-        - Rotate and sort by height.
-
-        - Rotate and sort by width.
-
-    The result of the best one will be returned.
+    The grid considers width and height order along both axes. Larger
+    inputs can use a best-fit skyline and a sampled grid search. All
+    returned coordinates correspond to the original input orientation.
 
     If ``max_width`` is negative, it will be ignored.  Same for
     ``max_height``.
@@ -505,17 +605,18 @@ def pack(sizes, long max_width, long max_height):
 
 
 def _pack_rounded(sizes, long max_width, long max_height):
-    # Ties in rounded area can differ in true area after rescaling. Retain
-    # the established placement and search order for lossy bigint retries.
     return _pack_impl(sizes, max_width, max_height, True)
 
 
-cdef list _pack_impl(sizes, long max_width, long max_height, bint preserve_search):
+cdef list _pack_impl(sizes, long max_width, long max_height, bint rounded):
     cdef:
         long area = LONG_MAX
         long w = 0, h = 0, best_w = 0, best_h = 0
+        long slack = 0
         int axis, order
         bint same_order, symmetric
+        bint use_skyline = False, sampled = False, impossible = False
+        bint many_layers, accept_dense
         bint transposed = False, by_width = False
         bint best_transposed = True, best_by_width = True
         BBoxRestrictions bbr
@@ -526,6 +627,10 @@ cdef list _pack_impl(sizes, long max_width, long max_height, bint preserve_searc
     if n == 0:
         return list()
 
+    # Ties in rounded area can differ in true area after rescaling.
+    # Preserve the small-input search on lossy retries. Large inputs
+    # need the same adaptive search even when C long is only 32 bits.
+    cdef bint preserve_search = rounded and n < SAMPLE_FROM
     cdef RectangleSet rset = RectangleSet(sizes)
 
     if max_width < 0:
@@ -547,23 +652,62 @@ cdef list _pack_impl(sizes, long max_width, long max_height, bint preserve_searc
             return [(0, 0)]
         if n == 2:
             return pack_pair(rset, max_width, max_height)
-        if rset.min_height == rset.max_height and rset.sum_width <= max_width:
+        # If every height exceeds half the limit, no two rectangles
+        # can overlap in x. A single row attains the width lower bound.
+        if (rset.sum_width <= max_width and
+                (rset.min_height == rset.max_height or rset.min_height > max_height // 2)):
             return pack_strip(rset, True)
         if rset.min_width == rset.max_width and rset.min_height == rset.max_height:
             return pack_identical(rset, max_width, max_height)
-        if rset.min_width == rset.max_width and rset.sum_height <= max_height:
+        if (rset.sum_height <= max_height and
+                (rset.min_width == rset.max_width or rset.min_width > max_width // 2)):
             return pack_strip(rset, False)
 
         if n == 3:
             positions = pack_three(rset, max_width, max_height)
             if positions is not None:
                 return positions
+        # A skyline works best with room for several layers. Skip it
+        # when one or two large pieces dominate the enclosing box.
+        many_layers = n >= 100 and rset.area // rset.max_width // rset.max_height >= 2
+        sampled = n >= SAMPLE_FROM and (many_layers or n >= 1024)
+        # With small integer dimensions there are few box areas close
+        # to a perfect fit. Keep looking for one even at high density.
+        accept_dense = sampled and (n >= 1024 or rset.area >= 1024 * 1024)
+        if accept_dense:
+            # Stop the grid at a density of at least 999 / 1000.
+            slack = rset.area // 999
+        impossible = rset.exceeds_bounds(max_width, max_height)
+        if many_layers and not impossible:
+            with nogil:
+                area = skyline_pack(rset.rectangles, rset.length, rset.area,
+                                    max_width, max_height)
+            if area < 0:
+                raise MemoryError("Failed to allocate skyline")
+            if area:
+                # Integer form of occupied / area >= 399 / 400.
+                if area == rset.area or (accept_dense and area - rset.area <= rset.area // 399):
+                    return rset.positions(rset.length, False)
+                use_skyline = True
+            else:
+                area = LONG_MAX
 
     grid = Grid(rset.length + 1, 0, 0)
     if preserve_search:
         grid.cgrid.exact_events = 0
     else:
         grid.cgrid.min_area = rset.area
+        if rset.area // rset.max_width < rset.max_height:
+            # The widest and tallest pieces must be distinct. They
+            # separate on at least one axis, so extend that dimension
+            # by at least the shortest corresponding side. Both sums
+            # fit in the validated dimension totals.
+            grid.cgrid.min_area = min(
+                safe_bbox_area(rset.max_width + rset.min_width, rset.max_height),
+                safe_bbox_area(rset.max_width, rset.max_height + rset.min_height),
+            )
+            # The geometric limit can be much larger than occupied area.
+            slack = 0
     bbr = BBoxRestrictions(
         min_width=rset.max_width,
         max_width=max_width,
@@ -575,7 +719,18 @@ cdef list _pack_impl(sizes, long max_width, long max_height, bint preserve_searc
     # strategy in the full user box to recover its valid input prefix.
     best_w = max_height
     best_h = max_width
-    rset.sort_by_height()
+    if impossible:
+        # The pieces cannot all fit. Go straight to the same
+        # prefix replay as after four failed searches.
+        rset.sort_by_height()
+        rset.rotate_all()
+        placed = grid.pack(rset, best_w, best_h)
+        return rset.positions(placed, True)
+    if sampled:
+        rset.sort_by_width()
+        by_width = True
+    else:
+        rset.sort_by_height()
     same_order = grid.cgrid.exact_events and rset.height_order_matches_width()
     symmetric = (grid.cgrid.exact_events and rset.sum_width == rset.sum_height and
                  rset.max_width == rset.max_height and
@@ -584,27 +739,33 @@ cdef list _pack_impl(sizes, long max_width, long max_height, bint preserve_searc
 
     for axis in range(1 if symmetric else 2):
         if axis:
-            # The first orientation ends in width order, which becomes
-            # height order in the transposed axes.
+            # The last order becomes the first one on the swapped axes.
             rset.rotate_all()
             transposed = True
-            by_width = False
+            by_width = not by_width
             bbr.min_width, bbr.max_width = rset.max_width, max_height
             bbr.min_height, bbr.max_height = rset.max_height, max_width
         for order in range(1 if same_order else 2):
             if order:
-                rset.sort_by_width()
-                by_width = True
-            w, h = grid.search_bbox(rset, &bbr)
+                if by_width:
+                    rset.sort_by_height()
+                else:
+                    rset.sort_by_width()
+                by_width = not by_width
+            w, h = grid.search_bbox(rset, &bbr, sampled, by_width, slack)
             area = safe_bbox_area(w, h)
             if 0 < area < bbr.max_area:
+                use_skyline = False
                 bbr.max_area = area
                 best_w, best_h = w, h
                 best_transposed, best_by_width = transposed, by_width
-                if area == grid.cgrid.min_area:
+                if area - grid.cgrid.min_area <= slack:
                     placed = grid.pack(rset, w, h)
                     return rset.positions(placed, transposed)
 
+    if use_skyline:
+        # Sorting moved the coordinates with the original input indices.
+        return rset.positions(rset.length, False)
     if transposed != best_transposed:
         rset.rotate_all()
         by_width = not by_width
@@ -613,7 +774,17 @@ cdef list _pack_impl(sizes, long max_width, long max_height, bint preserve_searc
             rset.sort_by_width()
         else:
             rset.sort_by_height()
+    if (not preserve_search and bbr.max_area == LONG_MAX and n <= 2048 and
+            rset.area // best_w < best_h):
+        positions = grid.retry_orders(rset, best_w, best_h)
+        if positions is not None:
+            return positions
     placed = grid.pack(rset, best_w, best_h)
+    if placed < rset.length and not preserve_search:
+        # A failed replay still holds the valid input prefix.
+        with nogil:
+            if join_tiles(rset.rectangles, rset.length, best_w, best_h):
+                placed = rset.length
     return rset.positions(placed, best_transposed)
 
 

@@ -18,7 +18,7 @@ def package_version_from_init() -> str:
 ext_modules = [
     Extension(
         "rpack._core",
-        sources=["rpack/_core.pyx", "src/rpackcore.c"],
+        sources=["rpack/_core.pyx", "src/rpackcore.c", "src/skyline.c"],
         include_dirs=["include"],
     ),
 ]

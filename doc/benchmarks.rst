@@ -2,6 +2,9 @@
 Performance and limitations
 ===========================
 
+For the adaptive search and workloads with 256 to one million rectangles,
+see :doc:`large-input-performance`.
+
 Upgrading from 2.1.1 to 2.2.0
 =============================
 

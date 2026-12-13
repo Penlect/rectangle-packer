@@ -119,6 +119,10 @@ def _validate_positions(sizes, positions, job, max_width=None, max_height=None):
     ):
         raise InvalidPackingError("packing exceeds explicit bounds")
     # Independent integer geometry avoids validating the packer with its own helpers.
+    # Sweep along the longer axis. In a tall strip, a horizontal sweep
+    # can keep nearly every rectangle active at the same time.
+    if height > width:
+        boxes = [(y, x, top, right) for x, y, right, top in boxes]
     active = []
     for box in sorted(boxes):
         active = [other for other in active if other[2] > box[0]]

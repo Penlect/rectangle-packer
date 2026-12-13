@@ -52,6 +52,16 @@ struct rectangle {
 };
 typedef struct rectangle Rectangle;
 
+/* The skyline and tile joins operate on validated positive sides
+   whose sums and total occupied area fit in long. */
+/* Best skyline area, zero on a miss, or -1 on allocation failure.
+   On success, write original-axis positions without reordering sizes. */
+long skyline_pack(Rectangle *sizes, size_t count, long occupied,
+                  long max_width, long max_height);
+
+/* Join along equal edges. Only write positions on complete success. */
+int join_tiles(Rectangle *sizes, size_t count, long width, long height);
+
 // BBoxRestrictions
 struct bbox_restrictions {
     long min_width;
@@ -91,5 +101,9 @@ int grid_split(Grid *self, Region *reg);
 enum { GRID_SEARCH_NO_MEMORY = -2 };
 long grid_search_bbox(Grid *grid, const Rectangle *sizes,
                       const BBoxRestrictions *bbr);
+/* Large-input variant. Requires a positive grid->min_area. Stop within
+   slack square units of that lower bound. */
+long grid_search_sampled(Grid *grid, const Rectangle *sizes,
+                         const BBoxRestrictions *bbr, int by_width, long slack);
 
 #endif

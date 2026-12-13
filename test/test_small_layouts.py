@@ -87,6 +87,22 @@ class TestSmallLayouts(unittest.TestCase):
             self.assertEqual(rpack.packing_density(oriented, positions), 1.0)
             self.assertIsNone(rpack.overlapping(oriented, positions))
 
+    def test_strip_forced_by_opposite_bound(self):
+        sizes = [(6, 3), (7, 4), (9, 2), (6, 5)]
+        for transpose in (False, True):
+            oriented = [(h, w) for w, h in sizes] if transpose else sizes
+            limits = (14, 11) if transpose else (11, 14)
+            positions = rpack.pack(oriented, *limits)
+            self.assertEqual(rpack.bbox_size(oriented, positions),
+                             (14, 9) if transpose else (9, 14))
+            self.assertIsNone(rpack.overlapping(oriented, positions))
+
+    def test_half_width_can_still_share_a_row(self):
+        sizes = [(5, 2), (5, 2), (9, 3), (10, 4)]
+        positions = rpack.pack(sizes, max_width=10)
+        self.assertEqual(rpack.bbox_size(sizes, positions), (10, 9))
+        self.assertIsNone(rpack.overlapping(sizes, positions))
+
     def test_identical_rectangles_prefer_a_wider_grid(self):
         sizes = [(100, 60)] * 8
         for width, height in ((200, 240), (400, 120)):

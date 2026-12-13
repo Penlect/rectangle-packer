@@ -30,8 +30,8 @@ rpack/_core.html: rpack/_core.pyx
 	$(PYTHON) -m cython -a -3 rpack/_core.pyx
 
 # Build program to run C-level test cases
-test/c_tests: src/rpackcore.c include/rpackcore.h
-	$(CC) $(CFLAGS) $(CPPFLAGS) src/rpackcore.c -o test/c_tests
+test/c_tests: src/rpackcore.c src/skyline.c include/rpackcore.h
+	$(CC) $(CFLAGS) $(CPPFLAGS) src/rpackcore.c src/skyline.c -o test/c_tests
 
 # Run Python and C-level test cases
 test: build test/c_tests

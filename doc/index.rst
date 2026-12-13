@@ -54,7 +54,6 @@ discussion at stackoverflow_.
 .. _`clone the repository`: https://github.com/Penlect/rectangle-packer
 .. _stackoverflow: https://stackoverflow.com/a/53156709/2912349
 .. _PyPI: https://pypi.org/project/rectangle-packer/
-..  _`divide-and-conquer algorithm`: https://en.wikipedia.org/wiki/Divide-and-conquer_algorithm
 
 .. toctree::
    :maxdepth: 2
@@ -64,6 +63,7 @@ discussion at stackoverflow_.
    algorithm
    benchmarks
    small-input-performance
+   large-input-performance
    changelog
 
 .. |PyPI-Versions| image:: https://img.shields.io/pypi/pyversions/rectangle-packer.svg

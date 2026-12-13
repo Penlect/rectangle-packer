@@ -6,8 +6,8 @@ The result is a list of ``(x, y)`` lower-left coordinates in input order.
 Public API:
 
 * :func:`pack`: Compute non-overlapping positions with small enclosing area.
-* :exc:`PackingImpossibleError`: Raised when given size constraints are
-  impossible to satisfy.
+* :exc:`PackingImpossibleError`: Raised when the packer cannot find a
+  layout within the given size constraints.
 * :func:`bbox_size` / :data:`enclosing_size`: Compute enclosing box dimensions
   for a set of rectangles and positions.
 * :func:`packing_density`: Compute area utilization for a packing.
@@ -102,19 +102,19 @@ enclosing_size = bbox_size
 def pack(
     sizes: Iterable[Tuple[int, int]], max_width=None, max_height=None
 ) -> List[Tuple[int, int]]:
-    """Pack rectangles into a bounding box with minimal area.
+    """Pack rectangles without overlap, aiming for a small bounding area.
 
-    The result is returned as a list of coordinates "(x, y)", which
-    specifices the location of each corresponding input rectangle's
-    lower left corner.
+    The result is a list of ``(x, y)`` coordinates for each rectangle's
+    lower-left corner, in input order. Rectangles keep their orientation.
 
     The helper function :py:func:`bbox_size` can be used to compute
     the width and height of the resulting bounding box.  And
     :py:func:`packing_density` can be used to evaluate the packing
     quality.
 
-    The algorithm will sort the input in different ways internally so
-    there is no need to sort ``sizes`` in advance.
+    The algorithm tries different orders internally, so there is no
+    need to sort ``sizes`` in advance. It is a heuristic and can miss
+    a denser layout or fail to find a fit within tight bounds.
 
     If packing fails with a ``"Partial result"`` error, the second
     exception argument contains positions for an input prefix. Pair
@@ -123,10 +123,11 @@ def pack(
     ``pack``. The prefix may be empty and is not guaranteed to be the
     longest prefix that could fit.
 
-    The GIL is released when C-intensive code is running.  Execution
-    time increases by the number *and* size of input rectangles.  If
-    this becomes a problem, you might need to implement your own
-    `divide-and-conquer algorithm`_.
+    Each call uses a single thread and releases the GIL during the
+    packing search. Large inputs can use a best-fit skyline and a
+    sampled search for the bounding box. Running time depends on
+    the sizes, shape distribution and bounds as well as the number
+    of rectangles.
 
     Very large Python integers are supported through a fallback path:
     first exact axis-wise ``gcd`` reduction is attempted, and if the
@@ -150,21 +151,18 @@ def pack(
         >>> positions
         [(0, 0), (58, 0), (289, 0), (289, 113)]
 
-    ..  _`divide-and-conquer algorithm`: https://en.wikipedia.org/wiki/Divide-and-conquer_algorithm
-
     :param sizes: "(width, height)" of the rectangles to pack.  *Note:
         integer values only!*
     :type sizes: Iterable[Tuple[int, int]]
 
-    :param max_width: Force the enclosing rectangle to not exceed a
-        maximum width.  If not possible,
-        :py:exc:`rpack.PackingImpossibleError` will be raised.
+    :param max_width: Maximum allowed width of the enclosing rectangle.
     :type max_width: Union[None, int]
 
-    :param max_height: Force the enclosing rectangle to not exceed a
-        maximum height.  If not possible,
-        :py:exc:`rpack.PackingImpossibleError` will be raised.
+    :param max_height: Maximum allowed height of the enclosing rectangle.
     :type max_height: Union[None, int]
+
+    :raises rpack.PackingImpossibleError: If the search finds no packing
+        within the specified limits.
 
     :return: List of positions (x, y) of the input rectangles.
     :rtype: List[Tuple[int, int]]
