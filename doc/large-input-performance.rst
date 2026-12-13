@@ -1,6 +1,9 @@
 Large-input packing performance
 ===============================
 
+This development study started with adaptive gap storage already in
+place. See :doc:`benchmarks` for fresh measurements against 2.2.0.
+
 The adaptive search was faster on all **29 inputs packed by both
 builds**, with a median speedup of **30.17×**. Density increased on 21,
 held steady on four and decreased on four. The median change was

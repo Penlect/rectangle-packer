@@ -2,13 +2,11 @@
 Benchmark methodology
 =====================
 
-The :doc:`performance guide <benchmarks>` compares 2.1.1 with 2.2.0.
-Both libraries ran under the 2.2.0 candidate's harness. The commands
-below pin that candidate to reproduce the measurements. Its library
-sources match the 2.2.0 release.
-The :doc:`2.1.1 release report <benchmark-details>` and the
-:doc:`original optimization study <small-input-performance>` describe
-earlier measurements.
+The :doc:`performance guide <benchmarks>` compares 2.2.0 with the
+2.3.0 candidate. Use the candidate's harness for both libraries and
+reuse the two standard builds for all subsequent timings. The
+:doc:`development study <large-input-performance>` has a separate
+baseline and reproduction procedure.
 
 Reproducing the upgrade comparison
 ==================================
@@ -23,9 +21,9 @@ used CPUs 6 and 14 as siblings, with all timings pinned to 6.
 
    set -euo pipefail
    git fetch origin master --tags
-   base=fe557eb135693e878fd9c735aa7e91a9fbd9a5b8
-   candidate=f385fcd8fc52db287adcb2bcc8f900196793b49f
-   test "$(git rev-parse '2.1.1^{commit}')" = "$base"
+   base=c0c307adfab4fe4c68617628cbf8fcb602516292
+   candidate=c477f7afa979a84e8e4c089ffc34564f10537efa
+   test "$(git rev-parse '2.2.0^{commit}')" = "$base"
    git switch --detach "$candidate"
    test -z "$(git status --porcelain)"
    repo=$(pwd)
@@ -40,7 +38,7 @@ used CPUs 6 and 14 as siblings, with all timings pinned to 6.
 Before timing, check each export's ``benchmark-source.json``. Expect
 ``git_dirty`` to be false and ``harness_git_revision`` to equal the candidate
 SHA in both. Match ``library_git_revision`` and ``library_source_sha256``
-against the :download:`revision record <_static/benchmark-data/2.2.0/revisions.json>`.
+against the :download:`revision record <_static/benchmark-data/2.3.0/revisions.json>`.
 Check those fields again in each private run manifest. Public manifests
 retain content fingerprints and omit Git metadata.
 
@@ -65,15 +63,19 @@ give a different suite.
    assert len(frozen) == 114 and frozen == generated
    PY
 
+Standard and focused inputs
+---------------------------
+
 Measure the release first, then the candidate. Keep environment matching
 enabled. Each job has a 600-second deadline and seven timed blocks with
-a 50 ms target. The machine label should be a public alias for your host.
+a 50 ms target. Replace the reference machine label with a public alias
+for your host.
 
 .. code-block:: bash
 
    measure() {
        taskset -c "$cpu" python3 -m benchmark run --profile publication \
-           --workers 1 --machine-label workstation-01 --corpus "$corpus" --output-dir "$1"
+           --workers 1 --machine-label amd-9700x-01 --corpus "$corpus" --output-dir "$1"
    }
    (cd "$run/base-src" && measure "$run/baseline")
    (cd "$run/next-src" && measure "$run/candidate")
@@ -106,13 +108,121 @@ median case speedup, divide within each pair first and then take the
 median. The standard comparison stores the inverse ratio and groups
 repeated inputs by their exact input digest.
 
+Large inputs
+------------
+
+Use the same runtime directories and CPU. The default seed is 32781.
+Allow tens of minutes for the baseline. Each call includes the public API
+and excludes input generation, hashing and validation. The runner checks
+repeatability of the coordinates within each run and validates integer
+bounds and non-overlap on the complete layout or returned input prefix.
+
+.. code-block:: bash
+
+   for side in baseline candidate; do
+       build="$run/$side/runtime"
+       taskset -c "$cpu" python3 -m benchmark.large_inputs "$build" \
+           "$run/$side-brief.jsonl" --counts 256 1000 --repeat 3
+       taskset -c "$cpu" python3 -m benchmark.large_inputs "$build" \
+           "$run/$side-mid.jsonl" --counts 2500
+       taskset -c "$cpu" python3 -m benchmark.large_inputs "$build" \
+           "$run/$side-scaling.jsonl" --counts 5000 --families sprites thin uniform
+   done
+
+Pair rows on family, count, seed and input SHA-256. Match all 30 keys
+to the :download:`development inputs <_static/benchmark-data/24979ab11204/large-inputs.csv>`.
+Regenerate sizes and bounds with
+``benchmark.large_inputs.problem(family, n, seed)``. Sum the products of
+the side lengths to get the occupied area. Compare enclosing areas as
+integer products of the two box dimensions. For complete pairs, divide
+the two median times (baseline first) and multiply the difference in
+densities (candidate minus baseline) by 100 for percentage points.
+Keep incomplete calls in the CSV with empty comparison fields.
+
+Follow-up measurements
+----------------------
+
+We repeated all 114 focused cases to check small timing differences.
+Keep the four original passes and the new records separate.
+
+.. code-block:: bash
+
+   mkdir "$run/repeat"
+   focus baseline repeat/A1 421
+   focus candidate repeat/B1 421
+   focus candidate repeat/B2 991
+   focus baseline repeat/A2 991
+   python3 -m benchmark.small_inputs compare \
+       --baseline "$run/repeat/A1.jsonl" "$run/repeat/A2.jsonl" \
+       --candidate "$run/repeat/B1.jsonl" "$run/repeat/B2.jsonl" \
+       --output "$run/repeat/small-inputs.csv"
+
+For the standard check, select every job whose original candidate time
+exceeded its baseline time. Reuse the standard timing settings in four
+fresh processes, again in A/B/B/A order.
+
+.. code-block:: bash
+
+   for name in A1 B1 B2 A2; do
+       side=baseline
+       if [[ $name == B* ]]; then side=candidate; fi
+       taskset -c "$cpu" python3 - "$run" "$side" "$name" <<'PY'
+   import json, os, random, sys
+   from pathlib import Path
+   from benchmark import corpus, runner, suite
+
+   run, side, name = sys.argv[1:]
+   run = Path(run)
+   runtime = run / side / "runtime"
+   sys.path.insert(0, str(runtime))
+   import rpack._core
+   assert Path(rpack._core.__file__).parent == runtime / "rpack"
+   runner.WORKER_CPU, = os.sched_getaffinity(0)
+   with (run / "private-comparison/paired-results.jsonl").open() as stream:
+       slow = {suite.record_key(r) for r in map(json.loads, stream)
+               if r["runtime_ratio"] > 1}
+   cases = [c for c in corpus.load_cases(run / "baseline/corpus.jsonl.gz")
+            if suite.record_key(c["job"]) in slow]
+   random.Random(421 if name.endswith("1") else 991).shuffle(cases)
+   with (run / "repeat" / f"standard-{name}.jsonl").open("x") as stream:
+       for case in cases:
+           row = runner._measure_case(case, 50000000, 65536, 7)
+           print(json.dumps(row), file=stream)
+   PY
+   done
+
+For each repeated standard job, take the median across 14 per-call block times
+per build. The selection favors cases that looked slow initially, so
+use this check only to assess whether those slowdowns repeat.
+
+For the untimed skyline check, call the candidate extension's
+``skyline_pack`` as declared in ``include/rpackcore.h``. Pass the original
+pieces in order, the count, the occupied area and both limits. Substitute
+the sum of widths or heights for a missing limit. Compare the returned
+area with the candidate's final integer box area. A larger skyline area
+shows that subsequent search improved the layout. To check for early
+acceptance, apply the :doc:`skyline density rule <algorithm>` to the
+initial result.
+
+Reproducing the 2.1.1 to 2.2.0 comparison
+=========================================
+
+For the :doc:`previous upgrade <performance-2.2.0>`, run the standard and
+focused commands above in a separate clean checkout. Set
+``base=fe557eb135693e878fd9c735aa7e91a9fbd9a5b8`` (tag ``2.1.1``) and
+``candidate=f385fcd8fc52db287adcb2bcc8f900196793b49f``, adjusting the tag
+check accordingly. Check the :download:`earlier revision record
+<_static/benchmark-data/2.2.0/revisions.json>`. The candidate's library
+sources match the 2.2.0 release. Both comparisons use the same frozen
+standard and focused inputs.
+
 The separate width check repeated only the three slower cases after both
 campaigns. Each fresh process used the same CPU and runtime as above,
 in A1, B1, B2, A2 order. Within each pass, the runner measured
 ``bounded_impossible`` from the standard corpus followed by
 ``impossible_width`` from the tuning and held-out splits, in that order.
 Each call to ``runner._measure_case(case, 50000000, 65536, 7)`` produced
-seven blocks with a 50 ms target. The guide reports each pass separately.
+seven blocks with a 50 ms target. The earlier guide reports each pass separately.
 
 .. _original-optimization-reproduction:
 
