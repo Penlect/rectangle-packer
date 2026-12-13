@@ -9,7 +9,8 @@ Version 2.3.0 (unreleased)
 
 * Speed up large calls to ``rpack.pack()`` with a best-fit skyline and
   an adaptive search for the enclosing box. Large grids also reserve
-  less memory up front. See :doc:`large-input-performance` for measurements.
+  less memory up front. See :doc:`benchmarks` for the comparison
+  with 2.2.0.
 * Find more layouts under tight bounds by trying additional orders
   and joining pieces along matching edges when the usual search fails.
 * Skip box sizes that cannot hold the pieces. Reuse earlier placement
@@ -33,7 +34,7 @@ Version 2.2.0 (2026-12-12)
 * Across 99 workloads with fewer than 100 rectangles on a Ryzen 7 9700X,
   total packing time fell from 622.16 ms in 2.1.1 to 73.63 ms in 2.2.0
   (8.45× faster overall). The median per-case speedup was 4.21×. See the
-  :doc:`performance guide <benchmarks>` for the inputs, timings and trade-offs.
+  :doc:`performance guide <performance-2.2.0>` for the inputs, timings and trade-offs.
 
 **Upgrading**
 
