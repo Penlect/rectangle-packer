@@ -21,6 +21,10 @@ Helper functions
 
 .. autofunction:: rpack.bbox_size
 
+.. data:: rpack.enclosing_size
+
+   Alias for :func:`rpack.bbox_size`.
+
 .. autofunction:: rpack.packing_density
 
 .. autofunction:: rpack.overlapping

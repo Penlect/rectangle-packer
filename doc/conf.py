@@ -51,14 +51,8 @@ extensions = [
     "sphinx.ext.imgmath",
     "sphinx.ext.viewcode",
     "sphinx.ext.napoleon",  # Support for Google/NumPy style docstrings
-    "sphinx.ext.intersphinx",  # Link to other project's documentation
     "sphinx_rtd_theme",
 ]
-
-# Intersphinx configuration
-intersphinx_mapping = {
-    "python": ("https://docs.python.org/3", None),
-}
 
 # Add any paths that contain templates here, relative to this directory.
 templates_path = ["_templates"]
@@ -82,6 +76,8 @@ language = "en"
 # List of patterns, relative to source directory, that match files and
 # directories to ignore when looking for source files.
 # This pattern also affects html_static_path and html_extra_path.
+# Archived benchmark reports are downloads, not Sphinx source pages.
+include_patterns = ["*.rst"]
 exclude_patterns = ["_build", "Thumbs.db", ".DS_Store"]
 
 

@@ -79,7 +79,7 @@ discussion at stackoverflow_.
    :target: https://rectangle-packer.readthedocs.io/en/latest
 
 .. |GitHub-License| image:: https://img.shields.io/github/license/Penlect/rectangle-packer.svg
-   :target: https://raw.githubusercontent.com/Penlect/rectangle-packer/travis/LICENSE.md
+   :target: https://github.com/Penlect/rectangle-packer/blob/master/LICENSE.md
 
 .. |PyPI-Downloads| image:: https://img.shields.io/pypi/dm/rectangle-packer.svg
    :target: https://pypi.org/project/rectangle-packer

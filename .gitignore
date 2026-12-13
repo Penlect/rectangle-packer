@@ -19,6 +19,7 @@ test/*.png
 test/*.txt
 test/c_tests
 py3*/
+.venv/
 venv*/
 **/__pycache__
 /sandbox.py
