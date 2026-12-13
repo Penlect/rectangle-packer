@@ -8,9 +8,9 @@ Welcome to rectangle-packer
 
 .. docs:start:landing_intro
 
-**Primary use:** Given a set of rectangles with fixed orientations,
-find a bounding box of minimum area that contains them all with no
-overlap.
+Pack rectangles without overlap while keeping their original orientation.
+The packer looks for a small bounding box. It uses heuristics, so a
+smaller layout may exist.
 
 This project is inspired by Matt Perdeck's blog post `Fast Optimizing
 Rectangle Packing Algorithm for Building CSS Sprites`_.
@@ -67,10 +67,10 @@ Exact positions and box dimensions can change between versions, even when
 the area stays the same.
 
 ``rpack.pack`` also accepts optional ``max_width`` and ``max_height``
-arguments if the packing must fit inside a specific bounding box.  When
-the constraint cannot be satisfied a :py:exc:`rpack.PackingImpossibleError`
-is raised.  For example, the following call forces all rectangles to fit
-within a width of ``300``::
+arguments. Set both limits when the shape matters, since minimizing area
+can produce a long, narrow strip. If the search finds no layout within
+the limits, it raises ``rpack.PackingImpossibleError``. For example, to
+limit the width to 300 units::
 
     >>> positions = rpack.pack(sizes, max_width=300)
     >>> rpack.bbox_size(sizes, positions)
@@ -93,6 +93,31 @@ can be empty.
       bounds can require extra searches, and the heuristic can miss a fit.
 
 .. docs:end:landing_usage
+
+Working from source
+===================
+
+Use Python 3.11 or later with development headers, a C compiler and GNU
+Make. In a fresh checkout on Linux or macOS, run the following commands
+from the repository root.
+
+.. code:: sh
+
+    python3 -m venv .venv
+    . .venv/bin/activate
+    python -m pip install "setuptools>=69" wheel build "Cython>=3.3" -r doc/requirements.txt
+    make test
+    make doc
+
+``make test`` builds the extension in place and runs the native and Python
+tests. Use ``make test-native`` for the C tests alone. Open
+``doc/_build/html/index.html`` to browse the documentation locally.
+``make build`` builds the extension and a source archive in ``dist/``.
+
+For a quick benchmark, install Matplotlib and run ``make benchmark-smoke``.
+The results under ``artifacts/`` survive ``make clean``. See the
+`performance guide <https://rectangle-packer.readthedocs.io/en/latest/benchmarks.html>`_
+for measured results and the benchmark methodology.
 
 
 Examples
@@ -149,7 +174,7 @@ a solution to a problem discussed at stackoverflow_.
    :target: https://rectangle-packer.readthedocs.io/en/latest
 
 .. |GitHub-License| image:: https://img.shields.io/github/license/Penlect/rectangle-packer.svg
-   :target: https://raw.githubusercontent.com/Penlect/rectangle-packer/travis/LICENSE.md
+   :target: https://github.com/Penlect/rectangle-packer/blob/master/LICENSE.md
 
 .. |PyPI-Downloads| image:: https://img.shields.io/pypi/dm/rectangle-packer.svg
    :target: https://pypi.org/project/rectangle-packer

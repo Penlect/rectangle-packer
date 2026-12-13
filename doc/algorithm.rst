@@ -458,11 +458,12 @@ Implementation map
 
 For maintainers who want to correlate this description with the source:
 
-* public orchestration and strategy sweep:
-  ``rpack/_core.pyx``
-* grid structures and placement/search core:
+* Public API and large integer fallback in ``rpack/__init__.py`` and
+  ``rpack/_bigint_fallback.py``
+* Strategy selection and result assembly in ``rpack/_core.pyx``
+* Grid placement, bounding box search and tile joins in
   ``src/rpackcore.c``
-* best-fit skyline and strip width selection:
+* Best-fit skyline and strip width selection in
   ``src/skyline.c``
-* C data structure declarations:
+* C data structure declarations in
   ``include/rpackcore.h``

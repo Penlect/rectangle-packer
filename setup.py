@@ -20,6 +20,7 @@ ext_modules = [
         "rpack._core",
         sources=["rpack/_core.pyx", "src/rpackcore.c", "src/skyline.c"],
         include_dirs=["include"],
+        depends=["include/rpackcore.h"],
     ),
 ]
 for e in ext_modules:
@@ -30,7 +31,7 @@ setup(
     version=package_version_from_init(),
     author="Daniel Andersson",
     author_email="daniel.4ndersson@gmail.com",
-    description="Pack a set of rectangles into a bounding box with minimum area",
+    description="Pack fixed-orientation rectangles into a small bounding box without overlap",
     long_description=Path("README-pypi.rst").read_text(encoding="utf-8"),
     long_description_content_type="text/x-rst",
     license="MIT",
