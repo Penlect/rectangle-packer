@@ -2,15 +2,18 @@
 Changelog
 =========
 
-Version 2.3.0 (unreleased)
+Version 2.3.0 (2026-12-13)
 ==========================
 
 **Performance**
 
 * Speed up large calls to ``rpack.pack()`` with a best-fit skyline and
   an adaptive search for the enclosing box. Large grids also reserve
-  less memory up front. See :doc:`benchmarks` for the comparison
-  with 2.2.0.
+  less memory up front.
+* On a Ryzen 7 9700X, 2.3.0 ran faster on all 29 large inputs packed by
+  both versions, with a median speedup of 29.73× over 2.2.0. It also
+  packed a 256-piece square that 2.2.0 missed. Four large layouts used
+  more area. See :doc:`benchmarks` for the workloads and trade-offs.
 * Find more layouts under tight bounds by trying additional orders
   and joining pieces along matching edges when the usual search fails.
 * Skip box sizes that cannot hold the pieces. Reuse earlier placement

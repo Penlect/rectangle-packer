@@ -3,7 +3,8 @@ Benchmark methodology
 =====================
 
 The :doc:`performance guide <benchmarks>` compares 2.2.0 with the
-2.3.0 candidate. Use the candidate's harness for both libraries and
+2.3.0. The pinned candidate has the same library sources as the 2.3.0
+release. Use the candidate's harness for both libraries and
 reuse the two standard builds for all subsequent timings. The
 :doc:`development study <large-input-performance>` has a separate
 baseline and reproduction procedure.
@@ -66,7 +67,7 @@ give a different suite.
 Standard and focused inputs
 ---------------------------
 
-Measure the release first, then the candidate. Keep environment matching
+Measure 2.2.0 first, then 2.3.0. Keep environment matching
 enabled. Each job has a 600-second deadline and seven timed blocks with
 a 50 ms target. Replace the reference machine label with a public alias
 for your host.

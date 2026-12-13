@@ -2,18 +2,18 @@
 Performance and limitations
 ===========================
 
-Upgrading from 2.2.0 to the 2.3.0 candidate
-===========================================
+Upgrading from 2.2.0 to 2.3.0
+=============================
 
-On a Ryzen 7 9700X, the candidate ran faster on **all 29 large inputs
+On a Ryzen 7 9700X, 2.3.0 ran faster on **all 29 large inputs
 that both builds packed**, with a median speedup of **29.73×**. It also
 packed the one tight square that 2.2.0 missed. Four large layouts used
 more area. Below 100 rectangles the gains were smaller. One call on each
-of 99 inputs took **72.91 ms on 2.2.0 and 70.44 ms on the candidate**.
+of 99 inputs took **72.91 ms on 2.2.0 and 70.44 ms on 2.3.0**.
 That gives a **1.035× ratio of sums** and a **1.029× median per-case
 speedup**. Of those calls, 25 were slower.
 
-Speedup means **2.2.0 time divided by candidate time**. A value below
+Speedup means **2.2.0 time divided by 2.3.0 time**. A value below
 one means a slowdown. The results measure the combined changes to gap
 storage and the packing search. The :doc:`earlier large-input study
 <large-input-performance>` started after the storage changes and used
@@ -30,7 +30,7 @@ measure of timing variability. The very large speedups depend on the
 particular sizes and bounds.
 
 .. csv-table:: Selected complete packings
-   :header: "Family", "Count", "2.2.0 (ms)", "Candidate (ms)", "Speedup", "Density change (pp)"
+   :header: "Family", "Count", "2.2.0 (ms)", "2.3.0 (ms)", "Speedup", "Density change (pp)"
    :class: benchmark-table
 
    Thin strips,256,2.362,2.295,1.03×,0.000
@@ -44,8 +44,8 @@ particular sizes and bounds.
    Uniform,5000,689815.214,35.416,19477.49×,+0.449
 
 **New fit.** With width and height limited to 8,008, 2.2.0 raised
-``PackingImpossibleError`` after 4.35 ms with an empty prefix. The
-candidate placed all 256 rectangles in an 8,008 × 7,962 box in 12.27 ms
+``PackingImpossibleError`` after 4.35 ms with an empty prefix. Version
+2.3.0 placed all 256 rectangles in an 8,008 × 7,962 box in 12.27 ms
 at 96.67% density. Both builds fit the 1,000- and 2,500-piece squares
 with side limits of 16,030 and 25,691. No fits were lost. The new fit
 is excluded from speedups and density differences.
@@ -56,7 +56,7 @@ constant on four and fell on four. The median change was **+0.113
 percentage points**. These are all four increases in integer box area.
 
 .. csv-table::
-   :header: "Family", "Count", "2.2.0 area", "Candidate area", "Density change (pp)"
+   :header: "Family", "Count", "2.2.0 area", "2.3.0 area", "Density change (pp)"
    :class: benchmark-table
 
    Thin strips,1000,1887853,1888032,−0.0094
@@ -65,7 +65,7 @@ percentage points**. These are all four increases in integer box area.
    Thin strips,5000,9330438,9332966,−0.0270
 
 The largest loss was on 2,500 log-uniform rectangles, from 99.793%
-to 99.726%. In an untimed check, the candidate's grid improved on its
+to 99.726%. In an untimed check, the grid in 2.3.0 improved on its
 initial skyline area in all four cases. The sampled search can still
 miss a better box. For the 5,000-piece sprite and uniform inputs,
 the skyline alone met the 99.75% threshold for skipping the grid. The
@@ -83,7 +83,7 @@ more weight to expensive calls. The **median speedup** gives each case
 one vote. The first row combines tuning and held-out cases.
 
 .. csv-table:: Focused comparison, including expected failures
-   :header: "Workloads", "Cases", "2.2.0 sum (ms)", "Candidate sum (ms)", "Ratio of sums", "Median speedup", "Slower"
+   :header: "Workloads", "Cases", "2.2.0 sum (ms)", "2.3.0 sum (ms)", "Ratio of sums", "Median speedup", "Slower"
    :class: benchmark-table
 
    Under 100 rectangles,99,72.915,70.438,1.035×,1.029×,25
@@ -119,7 +119,7 @@ The standard campaign replayed **324 jobs on 323 distinct inputs**.
 The square and fixed-perimeter sequences share a single 1 × 1 square.
 Combining the two runtime ratios for that input by their median gives
 each distinct input one vote. The median speedup was **1.032×**.
-The comparison files store the inverse ratio, candidate time divided
+The comparison files store the inverse ratio, 2.3.0 time divided
 by baseline time.
 
 Both builds produced **322 complete packings and two expected failures**
@@ -130,7 +130,7 @@ on 26 jobs and stayed the same on 296. All 24 uniform inputs at 120,
 fixed-perimeter sequences.
 
 .. csv-table:: Eight inputs per row, median latency and median paired speedup
-   :header: "Family", "Count", "2.2.0 (ms)", "Candidate (ms)", "Speedup", "Slower"
+   :header: "Family", "Count", "2.2.0 (ms)", "2.3.0 (ms)", "Speedup", "Slower"
    :class: benchmark-table
 
    Log-uniform,120,4.024,4.515,0.84×,6
@@ -148,24 +148,25 @@ below 100 rectangles exceeded 5% on the rerun.
 The 12 persistent increases above 5% involved seven log-uniform
 inputs, four area/aspect inputs and one set of duplicate tiles.
 All 12 and the two largest focused slowdowns met the conditions for
-trying the skyline. An untimed check of the candidate's skyline
+trying the skyline. An untimed check of the 2.3.0 skyline
 routine found a larger box than the final result in every case.
 These calls incurred both skyline and grid work and finished with
 the same area as 2.2.0. The comparison cannot isolate the time
 spent on each change.
 
 .. figure:: _static/benchmark-data/2.3.0/candidate/benchmark_random_overview.svg
-   :alt: Candidate latency and density by rectangle count for three random families.
+   :alt: 2.3.0 latency and density by rectangle count for three random families.
    :align: center
 
    Bands show the 10th to 90th percentiles across inputs. The
-   :doc:`candidate report <benchmark-2.3.0>` includes the other families.
+   :doc:`2.3.0 report <benchmark-2.3.0>` includes the other families.
 
 Measurement conditions
 ======================
 
 On 13 December 2026 we measured 2.2.0 (``c0c307adfab4``) and the
-2.3.0 candidate (``c477f7afa979``) with the candidate harness.
+2.3.0 (``c477f7afa979``) with the latter revision’s harness.
+The library sources at that revision match the 2.3.0 release.
 One worker at a time ran on logical CPU 6 with its SMT sibling 14
 left idle. Debian 13 used CPython 3.13.5, Cython 3.0.11 and GCC 14.2.0
 with the distribution's ``-O2`` flags and no architecture-specific options.
@@ -223,7 +224,7 @@ datasets and timing files.
   :download:`brief <_static/benchmark-data/2.3.0/large/baseline-brief.jsonl>`,
   :download:`mid <_static/benchmark-data/2.3.0/large/baseline-mid.jsonl>`,
   :download:`scaling <_static/benchmark-data/2.3.0/large/baseline-scaling.jsonl>`.
-  For the candidate download
+  For 2.3.0 download
   :download:`brief <_static/benchmark-data/2.3.0/large/candidate-brief.jsonl>`,
   :download:`mid <_static/benchmark-data/2.3.0/large/candidate-mid.jsonl>`,
   :download:`scaling <_static/benchmark-data/2.3.0/large/candidate-scaling.jsonl>`.
@@ -255,7 +256,7 @@ datasets and timing files.
 .. toctree::
    :maxdepth: 1
 
-   2.3.0 candidate measurements <benchmark-2.3.0>
+   2.3.0 measurements <benchmark-2.3.0>
    2.1.1 to 2.2.0 comparison <performance-2.2.0>
    2.2.0 measurements <benchmark-2.2.0>
    Development revision 6d3df8b57b65 <benchmark-6d3df8b57b65>
